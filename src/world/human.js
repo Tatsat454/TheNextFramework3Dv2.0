@@ -159,9 +159,14 @@ export function createHumanExplorer() {
       }
     }
 
-    // Clamp inside the current hall shell (temple default, arcade overrides)
-    nextX = THREE.MathUtils.clamp(nextX, hall.minX, hall.maxX);
-    nextZ = THREE.MathUtils.clamp(nextZ, hall.minZ, hall.maxZ);
+    if (hall.radius) {
+      const scale = hall.radius / Math.max(hall.radius, Math.hypot(nextX, nextZ));
+      nextX *= scale;
+      nextZ *= scale;
+    } else {
+      nextX = THREE.MathUtils.clamp(nextX, hall.minX, hall.maxX);
+      nextZ = THREE.MathUtils.clamp(nextZ, hall.minZ, hall.maxZ);
+    }
 
     position.x = nextX;
     position.z = nextZ;

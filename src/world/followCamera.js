@@ -115,6 +115,7 @@ export function createFollowCamera(camera, domElement) {
       state.chaseTheta = theta;
     },
     enterIndoor() {
+      state.intro = 0;
       // Start over-the-shoulder close; walking will ease the camera out.
       state.targetRadius = 18;
       state.radius = 4.1;
@@ -133,6 +134,7 @@ export function createFollowCamera(camera, domElement) {
       state.chaseTheta += delta;
     },
     lookHeading() {
+      if (state.inShot) return state.theta - Math.PI;
       return Math.atan2(smoothedFocus.x - camera.position.x, smoothedFocus.z - camera.position.z);
     },
     shake(amount) {
@@ -151,7 +153,7 @@ export function createFollowCamera(camera, domElement) {
       lookAhead.set(velocity.x * (options.indoor ? 0.12 : 0.32), 0, velocity.y * (options.indoor ? 0.12 : 0.32));
       lookAhead.clampLength(0, options.indoor ? 1.8 : 7);
       focus.copy(target).add(lookAhead);
-      focus.y += options.indoor ? 1.55 : options.soar ? 0.4 : 1.2;
+      focus.y += options.temple ? 2.55 : options.indoor ? 1.55 : options.soar ? 0.4 : 1.2;
       smoothedFocus.x = damp(smoothedFocus.x, focus.x, options.indoor ? 10 : 5, dt);
       smoothedFocus.y = damp(smoothedFocus.y, focus.y, options.indoor ? 8 : 3, dt);
       smoothedFocus.z = damp(smoothedFocus.z, focus.z, options.indoor ? 10 : 5, dt);
@@ -173,6 +175,10 @@ export function createFollowCamera(camera, domElement) {
         theta = state.theta;
         phi = state.phi;
         radius = state.radius;
+        if (options.temple) {
+          radius = 7.6 + (wheelT - .103) * 4 + walkOut * .55;
+          phi = THREE.MathUtils.clamp(phi + .32, .77, 1.66);
+        }
       } else if (options.soar) {
         // UFO: free mouse orbit (pointer-lock or drag)
         state.theta = damp(state.theta, state.targetTheta, 8, dt);
@@ -210,7 +216,13 @@ export function createFollowCamera(camera, domElement) {
       state.viewTheta = theta;
       offset.setFromSphericalCoords(radius, phi, theta);
       camera.position.copy(smoothedFocus).add(offset);
-      if (options.indoor) {
+      if (options.temple) {
+        const horizontal = Math.hypot(camera.position.x,camera.position.z);
+        if (horizontal > 17.6) {
+          camera.position.x *= 17.6 / horizontal;
+          camera.position.z *= 17.6 / horizontal;
+        }
+      } else if (options.indoor) {
         camera.position.x = THREE.MathUtils.clamp(camera.position.x, -12.8, 12.8);
         camera.position.z = THREE.MathUtils.clamp(camera.position.z, -14.6, 14.6);
         camera.position.y = THREE.MathUtils.clamp(camera.position.y, 1.15, 12.5);
@@ -222,6 +234,13 @@ export function createFollowCamera(camera, domElement) {
         camera.position.add(shakeOffset);
       }
 
+      state.inShot = !!options.override?.direct;
+      if (state.inShot) {
+        const { position, lookAt, handoff } = options.override;
+        camera.position.lerp(position, 1 - handoff);
+        camera.lookAt(focus.copy(lookAt).lerp(smoothedFocus, handoff));
+        return;
+      }
       if (options.override) {
         state.overrideActive = true;
         state.overrideBlend = damp(state.overrideBlend ?? 0, 1, options.override.speed ?? 5.5, dt);

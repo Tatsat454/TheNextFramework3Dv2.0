@@ -20,7 +20,7 @@ Inspired by [Bruno Simon](https://bruno-simon.com). Built with Three.js, Vite, a
   <img src="screenshots/stones.png" width="48%" alt="Stone Circle" />
 </p>
 <p>
-  <img src="screenshots/temple.png" width="48%" alt="Temple of Tribulations" />
+  <img src="screenshots/temple.png" width="48%" alt="Island approach to the Temple of Tribulations" />
   <img src="screenshots/arcade.png" width="48%" alt="Market Row Arcade" />
 </p>
 
@@ -50,8 +50,16 @@ Inspired by [Bruno Simon](https://bruno-simon.com). Built with Three.js, Vite, a
 ### Mobile (Bruno Simon–style)
 On touch devices: left **joystick** steers, right buttons **boost / accelerate / brake / jump**, plus **V** (swap ride) and **E** (interact).
 
-### Research Sanctuary (Temple)
-Enter on the temple pad with **E** / toast click. Leave with **Esc**.
+### Temple of Tribulations · The Ancient Observatory
+
+Press **2** on the island, then **E** to enter. Add `?temple` to the site URL to start inside with music off. You can enable music from the menu.
+
+- **Walk** with WASD or the touch stick. Drag to orbit the camera. Moving skips the arrival shot.
+- **Align the planets** with E near the brass orrery or click the instrument. Use the overhead links to open projects directly. Moving or dragging returns you to the floor. Press E at the orrery again to resume orbital motion.
+- **Light a constellation** by approaching its exhibit or opening its project. Visit all five to lift the eclipse. Discoveries last until you reload the page.
+- **Leave** with Esc or the Leave button. With reduced motion enabled, the camera skips the entrance and the machinery stays still between interactions.
+
+The rotunda and instruments are generated in Three.js. The five project statues and island exterior still use the original GLBs. Run `node --test tests/temple.test.mjs` after `npm ci` to check the walk, camera, alignment and eclipse.
 
 Project statues inside:
 - PJM Electricity · AI Power Demand

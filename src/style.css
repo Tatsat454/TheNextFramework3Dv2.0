@@ -1113,3 +1113,166 @@ kbd {
     display: none !important;
   }
 }
+
+/* Temple-only controls use the enamel, parchment and brass of the instrument. */
+.temple-entry #intro, .atlas-hud, .observatory :is(#minimap, .chip.speed, #time),
+.observatory .mobile-actions :is(.is-forward,.is-brake,.is-action,.is-boost) { display: none; }
+.temple-entry #hud { transition: opacity .5s ease; }
+.observatory .atlas-hud {
+  display: block;
+  position: absolute;
+  inset: 0;
+  color: #fff1cf;
+  background: linear-gradient(#05081e4d, transparent 16%, transparent 77%, #0509199c);
+  --rim: 1px solid #eec67969;
+}
+.observatory .menu, .observatory .exit-dungeon, .atlas-count, #atlas-action {
+  border: 1px solid #d7b67470;
+  border-radius: 12px;
+  color: #ffe5b0;
+  background: #0a1127e6;
+  box-shadow: 0 4px 16px #05081950;
+}
+.observatory .menu-toggle { color: #ffe5b0; }
+.observatory .menu-toggle:hover, .observatory .exit-dungeon:hover, #atlas-action:hover {
+  background: #323052;
+}
+.observatory .menu-bars, .observatory .menu-bars::before, .observatory .menu-bars::after { background: currentColor; }
+.observatory .exit-dungeon kbd, #atlas-action kbd {
+  font: 800 13px/1.3 Nunito, sans-serif;
+  border-radius: 5px;
+  background: #f0d390;
+  border: 0;
+  padding: 3px 7px;
+  color: #1b1b34;
+}
+.atlas-count {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  height: 46px;
+  padding: 0 15px 0 9px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.atlas-count svg { color: #f9cd78; }
+.atlas-count strong {
+  border-left: var(--rim);
+  padding-left: 12px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.atlas-arrival, .atlas-guide {
+  position: absolute;
+  bottom: 24px;
+  width: 100%;
+  text-align: center;
+  text-shadow: 0 2px 6px #000, 0 1px 18px #000;
+  transition: opacity .42s ease;
+}
+.atlas-arrival {
+  opacity: 0;
+  bottom: 8%;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .26em;
+  text-transform: uppercase;
+}
+.atlas-arrival div { color: #ffdb91; }
+.atlas-arrival div::before, .atlas-arrival div::after {
+  content:"";
+  display:inline-block;
+  vertical-align: middle;
+  height: 1px;
+  width: min(9vw,88px);
+  background: #ebc278;
+  margin: 0 15px;
+}
+.atlas-arrival h2 {
+  font: 400 clamp(26px,4.6vw,64px)/1.12 Georgia,serif;
+  text-transform: none;
+  letter-spacing: -.025em;
+  margin: 9px auto 16px;
+}
+.atlas-arrival small { font-size: 10px; letter-spacing: .15em; }
+.revealing .atlas-guide, .revealing .atlas-count { opacity: 0; }
+.revealing .atlas-arrival { opacity: 1; }
+#atlas-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  padding: 11px 20px;
+  font: 800 16px Nunito, sans-serif;
+  pointer-events: auto;
+  margin: 0 0 9px;
+}
+#atlas-action[hidden] { display: none; }
+#atlas-hint { margin: 0; font-size: 14px; font-weight: 800; }
+.observatory #toast {
+  top: 18px;
+  background: #0d132cf2;
+  color: #fff2ce;
+  border: 1px solid #ecca816e;
+  border-radius: 15px;
+  box-shadow: 0 8px 32px #070e244b;
+  padding: 18px 22px;
+  width: min(460px, calc(100vw - 500px));
+}
+.observatory .toast-eyebrow { color: #ffdaa2; font-size: 10px; }
+.observatory .toast-tagline { color: #e4eafa; }
+.observatory .toast-name { font-size: 22px; margin-top: 6px !important; line-height: 1.1; }
+.observatory .toast-leave { background: none; color: #ffdf99; box-shadow: none; top: 8px; }
+@media (max-width: 870px) {
+  .observatory #toast { top: 77px; width: min(460px,calc(100vw - 30px)); padding: 15px 18px; }
+  .observatory .toast-name { font-size: 19px; }
+  .observatory .toast-tagline { font-size: 13px; }
+  .atlas-guide { bottom: 77px; }
+}
+@media (pointer: coarse) {
+  .observatory .exit-dungeon { left: 18px; top: 75px; bottom: auto; }
+  .observatory .exit-dungeon kbd { display: none; }
+  .observatory #toast { top: 122px; }
+  .atlas-guide { bottom: 165px; }
+  .atlas-arrival { bottom: 24%; }
+}
+@media (max-width: 480px) {
+  .atlas-count { right: 10px; gap: 6px; padding: 0 9px; font-size: 12px; }
+  .atlas-count strong { padding-left: 7px; font-size: 13px; }
+  .atlas-arrival { font-size: 9px; }
+  #atlas-hint { font-size: 12px; }
+  .observatory .toast-eyebrow { letter-spacing: .07em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .observatory .atlas-arrival, .observatory .atlas-guide, .observatory #toast { transition: none; }
+}
+#atlas-links a {
+  position: absolute;
+  transform: translate(-50%, 6px);
+  pointer-events: auto;
+  color: #fff4dd;
+  background: #09122cf2;
+  border: 1px solid var(--star);
+  box-shadow: 0 3px 13px #02081f77;
+  padding: 6px 10px;
+  white-space: nowrap;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+}
+#atlas-links a:is(:hover, :focus-visible) { background: #2d3c65; }
+#atlas-links .discovered { color: var(--star); }
+@media (max-width: 620px), (max-height: 500px) {
+  #atlas-links a { font-size: 10px; padding: 5px; transform: translate(-50%, 3px); }
+}
+@media (pointer: coarse) and (max-height: 580px) {
+  .atlas-guide { bottom: 12px; }
+  .atlas-arrival { bottom: 10%; }
+  #atlas-hint { font-size: 11px; }
+  .observatory #toast { top: 68px; width: min(420px, calc(100vw - 230px)); padding: 10px 14px; }
+  .observatory .toast-tagline { font-size: 12px; }
+}

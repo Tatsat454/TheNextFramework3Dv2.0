@@ -230,6 +230,67 @@ const hud = {
 };
 
 let activeHuman = null;
+let activeTemple = null;
+const atlasAction = document.querySelector("#atlas-action");
+const atlasActionLabel = atlasAction.querySelector("span");
+const atlasHint = document.querySelector("#atlas-hint");
+const atlasLabel = document.querySelector("#atlas-label");
+const atlasTotal = document.querySelector("#atlas-total");
+atlasAction.addEventListener("click", () => {
+  if (activeTemple?.nearMachine || activeTemple?.surveying) tryInteract();
+});
+
+const mapLinks = document.querySelector("#atlas-links");
+const projected = new THREE.Vector3();
+function updateMapLinks(temple) {
+  const hideLinks = !temple.mapReady;
+  if (mapLinks.hidden !== hideLinks) mapLinks.hidden = hideLinks;
+  if (!temple.mapReady) return;
+  if (!mapLinks.childElementCount) {
+    for (const project of temple.projects) {
+      const a = document.createElement("a");
+      a.textContent = project.label + " ↗";
+      a.title = project.name;
+      a.setAttribute("aria-label", project.name + " (opens in new tab)");
+      a.href = project.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.style.setProperty("--star", project.color);
+      a.addEventListener("click", () => temple.atlas.visit(project.id));
+      mapLinks.appendChild(a);
+    }
+  }
+  camera.updateMatrixWorld();
+  temple.projects.forEach(({ x, z, id }, i) => {
+    projected.set(x, 0, z).project(camera);
+    const marker = mapLinks.children[i];
+    marker.style.left = (50 + projected.x * 50) + "%";
+    marker.style.top = (50 - projected.y * 50) + "%";
+    marker.classList.toggle("discovered", temple.atlas.seen.has(id));
+  });
+}
+
+function updateAtlas(temple, hasProject) {
+  updateMapLinks(temple);
+  const { atlas, nearMachine, revealing } = temple;
+  document.body.classList.toggle("revealing", revealing);
+  const setText = (node, value) => {
+    if (node.textContent !== value) node.textContent = value;
+  };
+  setText(atlasTotal, atlas.seen.size + " / " + temple.projects.length);
+  setText(atlasLabel, atlas.complete ? "Eclipse lifted" : "Constellations");
+  const hideAction = revealing || !(nearMachine || temple.surveying);
+  if (atlasAction.hidden !== hideAction) atlasAction.hidden = hideAction;
+  setText(atlasActionLabel, atlas.aligned ? "Resume orbits" : "Align planets");
+  const controls = mobile.enabled ? "Use the stick to walk" : "WASD to walk";
+  let hint = controls + "  ·  Drag to look around";
+  if (temple.surveying) hint = "Move or drag to return to the floor";
+  else if (atlas.complete) hint = "All five constellations are lit. The eclipse has ended.";
+  else if (atlas.aligned) hint = "Follow each light path to its project";
+  else if (nearMachine) hint = "Trace the five paths to the exhibits";
+  else if (atlas.seen.size) hint = "Visit each project to light its constellation";
+  setText(atlasHint, hasProject && !atlas.complete ? "" : hint);
+}
 
 const music = createMusicEngine();
 const minimap = createMinimap({ canvas: document.querySelector("#minimap"), terrain, areas: areas.areas });
@@ -442,20 +503,21 @@ window.addEventListener(
   true
 );
 
-function start() {
+function start({ silent = false } = {}) {
   if (started) return;
   started = true;
   hud.intro.classList.add("is-hidden");
   hud.hud.classList.add("is-visible");
   revealTime = 0;
   follow.startIntro();
-  music.start().then(syncMusicButton);
+  if (silent) music.turnOff();
+  else music.start().then(syncMusicButton);
   if (mobile.enabled) {
     mobile.setMode(vehicle.ride?.id === "ufo" ? "air" : "land");
     mobile.show();
   }
 }
-hud.start.addEventListener("click", start);
+hud.start.addEventListener("click", () => start());
 hud.toast.addEventListener("click", () => {
   if (areas.openPrompt()) return;
   const url = hud.toast.dataset.url;
@@ -516,6 +578,10 @@ const applyWorldSwitch = (transition) => {
     islandRoot.visible = false;
     transition.dungeonGroup.visible = true;
     activeHuman = transition.human;
+    activeTemple = transition.temple ?? null;
+    document.body.classList.toggle("observatory", !!activeTemple);
+    camera.fov = activeTemple ? 57 : 40;
+    camera.updateProjectionMatrix();
     setExitChipVisible(true);
     follow.setFlyLook(false);
     follow.alignTo(activeHuman.heading);
@@ -533,10 +599,20 @@ const applyWorldSwitch = (transition) => {
     delete hud.toast.dataset.url;
     delete hud.toast.dataset.live;
     toastTimer = 5.5;
+    if (activeTemple) {
+      hud.toast.classList.remove("is-visible");
+      toastTimer = 0;
+    }
   } else {
     transition.dungeonGroup.visible = false;
     islandRoot.visible = true;
     activeHuman = null;
+    activeTemple = null;
+    mapLinks.hidden = true;
+    document.body.classList.remove("observatory", "revealing");
+    camera.zoom = 1;
+    camera.fov = 40;
+    camera.updateProjectionMatrix();
     setExitChipVisible(false);
     if (transition.returnPose) {
       vehicle.teleport(transition.returnPose.x, transition.returnPose.z, transition.returnPose.heading);
@@ -574,7 +650,13 @@ function tick(now) {
   if (started) {
     syncInputFromKeys();
     if (inDungeon) {
-      if (mobile.enabled) mobile.hide();
+      if (mobile.enabled && activeTemple) {
+        mobile.setMode("land");
+        mobile.show();
+        mobile.applyTo(input);
+        if (input.steerAxis > .15) input.right = true;
+        if (input.steerAxis < -.15) input.left = true;
+      } else if (mobile.enabled) mobile.hide();
       follow.setFlyLook(false);
       areas.updateDungeonPlayer(dt, input, follow.lookHeading());
       input.reset = false;
@@ -661,7 +743,7 @@ function tick(now) {
     hud.toastEyebrow.textContent = "Opening";
     hud.toastName.textContent = opened.name;
     hud.toastName.style.color = opened.color;
-    hud.toastTagline.textContent = opened.blocked ? "Click to open" : "See you over there";
+    hud.toastTagline.textContent = activeTemple ? "Open again in a new tab" : opened.blocked ? "Click to open" : "See you over there";
     hud.toast.dataset.url = opened.url;
     delete hud.toast.dataset.live;
     hud.toast.title = "Click to open in a new tab";
@@ -670,7 +752,9 @@ function tick(now) {
     toastTimer = opened.blocked ? 6 : 2.6;
     follow.setBlockLock(true);
   } else if (prompt) {
-    hud.toastEyebrow.textContent = "Click the box or press E to open";
+    hud.toastEyebrow.textContent = prompt.project
+      ? (mobile.enabled ? "Constellation lit" : "Constellation lit  ·  E to open")
+      : "Click the box or press E to open";
     hud.toastName.textContent = prompt.name;
     hud.toastName.style.color = prompt.color;
     hud.toastTagline.textContent = prompt.bio || "Opens in a new tab";
@@ -704,8 +788,13 @@ function tick(now) {
   follow.update(dt, activeTarget.position, activeTarget.heading, activeTarget.velocity, {
     soar: !inDungeon && vehicle.ride?.id === "ufo",
     indoor: inDungeon,
-    override: inDungeon ? areas.getCameraOverride?.() : null,
+    temple: !!activeTemple,
+    override: activeTemple ? activeTemple.camera() : inDungeon ? areas.getCameraOverride?.() : null,
   });
+  if (activeTemple) {
+    activeTemple.setVisibility(camera);
+    updateAtlas(activeTemple, !!(prompt || opened));
+  }
   sky.mesh.position.copy(camera.position);
 
   carPoint.copy(activeTarget.position);
@@ -734,7 +823,17 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
-follow.update(0, vehicle.position, vehicle.heading, vehicle.velocity);
+// A shareable entrance to the hall. Default visits still start on the island.
+if (document.documentElement.classList.contains("temple-entry")) {
+  start({silent:true});
+  travel(areas.areas.findIndex(a => a.id === "isle"));
+  areas.update(0, 0, vehicle.position);
+  areas.openPrompt();
+  const arrival = areas.takeTeleport();
+  if (arrival) applyWorldSwitch(arrival);
+} else {
+  follow.update(0, vehicle.position, vehicle.heading, vehicle.velocity);
+}
 renderer.compile(scene, camera);
 requestAnimationFrame((now) => {
   lastTime = now;

@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tatsat's Resume</title>
+    <script>
+      if (new URLSearchParams(location.search).has("temple")) document.documentElement.classList.add("temple-entry");
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet" />
@@ -91,6 +94,7 @@
                 <li><span><kbd>E</kbd> / Click</span><em>Talk, open links, or enter a hall when a prompt appears.</em></li>
                 <li><span>Halls</span><em>Walk with WASD. Shift sprints. Space jumps.</em></li>
                 <li><span><kbd>Esc</kbd></span><em>Leave a sanctuary or arcade and return to the island.</em></li>
+                <li><span>Temple</span><em>Drag to look around. Press E near the orrery to align the planets. Visit all five projects to end the eclipse.</em></li>
                 <li><span>Toasts</span><em>Click story / link boxes when they light up to open projects.</em></li>
                 <li><span>Vehicles</span><em>Press V outdoors to hop Kart → UFO (double-tap the stick on mobile).</em></li>
                 <li><span>UFO</span><em>Hover craft: WASD strafe, Space/Shift for altitude, mouse to aim. Feels like a floating ship, not a plane.</em></li>
@@ -104,6 +108,26 @@
         <button class="chip time" id="time" type="button" title="Skip time (T)">Day</button>
       </div>
 
+      <div class="atlas-hud">
+        <div class="atlas-count" role="status" aria-live="polite">
+          <svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor">
+            <circle cx="18" cy="18" r="12"/><ellipse cx="18" cy="18" rx="6" ry="16" transform="rotate(50 18 18)"/>
+            <path fill="currentColor" d="m18 9 2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>
+          </svg>
+          <span id="atlas-label">Constellations</span>
+          <strong id="atlas-total">0 / 5</strong>
+        </div>
+        <div class="atlas-arrival">
+          <div>Temple of Tribulations</div>
+          <h2>The Ancient Observatory</h2>
+          <small>Move or tap to skip</small>
+        </div>
+        <nav id="atlas-links" aria-label="Project map" hidden></nav>
+        <div class="atlas-guide">
+          <button type="button" id="atlas-action" hidden><kbd>E</kbd> <span>Align planets</span></button>
+          <p id="atlas-hint"></p>
+        </div>
+      </div>
       <canvas class="minimap" id="minimap" width="176" height="176" aria-label="Island minimap"></canvas>
 
       <div class="toast" id="toast">
