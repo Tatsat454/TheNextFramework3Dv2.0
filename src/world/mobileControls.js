@@ -15,13 +15,12 @@ function makeButton(className, label, ariaLabel) {
   return el;
 }
 
-export function createMobileControls({ onCycleRide, onInteract, onAction, onJump } = {}) {
+export function createMobileControls({ onCycleRide, onInteract, onJump } = {}) {
   if (!isTouchDevice()) {
     return {
       enabled: false,
       show() {},
       hide() {},
-      setMode() {},
       applyTo() {},
       destroy() {},
     };
@@ -47,22 +46,19 @@ export function createMobileControls({ onCycleRide, onInteract, onAction, onJump
   const forwardBtn = makeButton("is-forward", "▲", "Accelerate");
   const brakeBtn = makeButton("is-brake", "■", "Brake");
   const jumpBtn = makeButton("is-jump", "⤒", "Jump");
-  const actionBtn = makeButton("is-action", "B", "Action");
   const interactBtn = makeButton("is-interact", "E", "Interact");
-  actions.append(boostBtn, forwardBtn, brakeBtn, jumpBtn, actionBtn, interactBtn);
+  actions.append(boostBtn, forwardBtn, brakeBtn, jumpBtn, interactBtn);
   root.appendChild(actions);
   document.body.appendChild(root);
 
   const state = {
     visible: false,
-    mode: "land",
     steerAxis: 0,
     throttleAxis: 0,
     forward: false,
     backward: false,
     boost: false,
     jump: false,
-    action: false,
     stickActive: false,
     stickId: null,
     centerX: 0,
@@ -133,7 +129,6 @@ export function createMobileControls({ onCycleRide, onInteract, onAction, onJump
     state.backward = false;
     state.boost = false;
     state.jump = false;
-    state.action = false;
     clearStick(false);
     holds.clear();
     root.querySelectorAll(".is-pressed").forEach((el) => el.classList.remove("is-pressed"));
@@ -187,13 +182,8 @@ export function createMobileControls({ onCycleRide, onInteract, onAction, onJump
     const press = () => {
       holds.add(key);
       button.classList.add("is-pressed");
-      if (key === "action") {
-        // Interact/prompt consumes the press; otherwise it is a sonic boom.
-        state.action = onAction?.() !== true;
-      } else {
-        state[key] = true;
-        if (key === "jump") onJump?.();
-      }
+      state[key] = true;
+      if (key === "jump") onJump?.();
     };
     const release = () => {
       if (pointerId == null && !holds.has(key)) return;
@@ -228,7 +218,6 @@ export function createMobileControls({ onCycleRide, onInteract, onAction, onJump
   bindHold(brakeBtn, "backward");
   bindHold(boostBtn, "boost");
   bindHold(jumpBtn, "jump");
-  bindHold(actionBtn, "action");
 
   const bindTap = (button, fn) => {
     let pointerId = null;
@@ -265,6 +254,7 @@ export function createMobileControls({ onCycleRide, onInteract, onAction, onJump
   const onResize = () => {
     if (state.visible) resizeStick();
   };
+  window.addEventListener("blur", resetInputs);
   window.addEventListener("resize", onResize);
   window.addEventListener("orientationchange", onResize);
 
@@ -288,67 +278,19 @@ export function createMobileControls({ onCycleRide, onInteract, onAction, onJump
       root.classList.remove("is-visible");
       root.setAttribute("aria-hidden", "true");
     },
-    setMode(mode) {
-      const next = mode === "air" ? "air" : "land";
-      if (state.mode === next) return;
-      state.mode = next;
-      root.dataset.mode = next;
-      // Drop mode-specific holds so nothing sticks across Kart ↔ UFO.
-      state.forward = false;
-      state.backward = false;
-      state.jump = false;
-      state.action = false;
-      state.boost = false;
-      forwardBtn.classList.remove("is-pressed");
-      brakeBtn.classList.remove("is-pressed");
-      jumpBtn.classList.remove("is-pressed");
-      actionBtn.classList.remove("is-pressed");
-      boostBtn.classList.remove("is-pressed");
-      holds.delete("forward");
-      holds.delete("backward");
-      holds.delete("jump");
-      holds.delete("action");
-      holds.delete("boost");
-      const boostIcon = boostBtn.querySelector(".mobile-btn-icon");
-      const brakeIcon = brakeBtn.querySelector(".mobile-btn-icon");
-      if (next === "air") {
-        if (boostIcon) boostIcon.textContent = "↑";
-        if (brakeIcon) brakeIcon.textContent = "↓";
-        boostBtn.setAttribute("aria-label", "Ascend");
-        brakeBtn.setAttribute("aria-label", "Descend");
-      } else {
-        if (boostIcon) boostIcon.textContent = "A";
-        if (brakeIcon) brakeIcon.textContent = "■";
-        boostBtn.setAttribute("aria-label", "Boost");
-        brakeBtn.setAttribute("aria-label", "Brake");
-      }
-    },
     applyTo(input) {
       if (!state.visible) return;
-      const air = state.mode === "air";
-
-      if (air) {
-        // Hover: stick is omnidirectional move; A ascend, ■ descend, B attack.
-        if (state.throttleAxis > 0.12) input.forward = true;
-        if (state.throttleAxis < -0.12) input.backward = true;
-        if (state.steerAxis > 0.12) input.right = true;
-        if (state.steerAxis < -0.12) input.left = true;
-        if (state.boost) input.jump = true;
-        if (state.backward) input.down = true;
-        if (state.action) input.action = true;
-        input.steerAxis = 0;
-      } else {
-        if (state.throttleAxis > 0.12 || state.forward) input.forward = true;
-        if (state.throttleAxis < -0.12 || state.backward) input.backward = true;
-        if (state.boost) {
-          input.boost = true;
-          if (state.throttleAxis >= -0.12) input.forward = true;
-        }
-        if (state.jump) input.jump = true;
-        input.steerAxis = state.steerAxis;
+      if (state.throttleAxis > 0.12 || state.forward) input.forward = true;
+      if (state.throttleAxis < -0.12 || state.backward) input.backward = true;
+      if (state.boost) {
+        input.boost = true;
+        if (state.throttleAxis >= -0.12) input.forward = true;
       }
+      if (state.jump) input.jump = true;
+      input.steerAxis = state.steerAxis;
     },
     destroy() {
+      window.removeEventListener("blur", resetInputs);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
       root.remove();

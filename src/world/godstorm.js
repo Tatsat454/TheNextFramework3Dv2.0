@@ -88,11 +88,6 @@ export function createGodstorm({world,terrain,sky,camera,vehicle,follow,cycles,m
   const input={},held=new Map();
   let actors,hero,fx,active=false,paused=false,clock=0,accumulator=0,queued=null;
   let oldFov,oldNear,fogStart,fogEnd,shown="",safeTime=0,waitForRelease=false;
-  const hint=document.createElement("div");
-  hint.className="gs-approach";
-  hint.hidden=true;
-  hint.textContent=mobile.enabled ? "Fly into the storm" : "Hold W to fly into the storm";
-  document.body.appendChild(hint);
   const spot=v(),hand=v(),start=v(),end=v(),core=v();
   const director=createDirector(camera,terrain.heightAt);
   const motion={},cursor={x:0,y:0};
@@ -166,11 +161,9 @@ export function createGodstorm({world,terrain,sky,camera,vehicle,follow,cycles,m
     oldNear=camera.near;
     active=true;
     stage.visible=true;
-    hint.hidden=true;
     gate.visible=vehicle.group.visible=false;
     follow.setFlyLook(false);
     follow.releaseLook();
-    follow.setBlockLock(true);
     follow.state.intro=0;
     mobile.hide();
     document.body.classList.add("godstorm-active");
@@ -199,7 +192,6 @@ export function createGodstorm({world,terrain,sky,camera,vehicle,follow,cycles,m
     camera.fov=oldFov;
     camera.near=oldNear;
     camera.updateProjectionMatrix();
-    follow.setBlockLock(false);
     follow.setFlyLook(true);
     follow.state.phi=follow.state.targetPhi=1.46;
     follow.alignTo(Math.PI);
@@ -314,8 +306,6 @@ export function createGodstorm({world,terrain,sky,camera,vehicle,follow,cycles,m
 
   function updateGate(time,available) {
     gate.visible=available && !active;
-    hint.hidden=!(gate.visible && document.documentElement.classList.contains("storm-entry") &&
-      !waitForRelease && vehicle.position.distanceTo(gate.position)<30 && vehicle.position.z>11);
     if(!gate.visible) return;
     const moving=!reduced.matches;
     body.rotation.y=moving?time*.058:0;

@@ -780,7 +780,7 @@ kbd {
 
 /* Market Row */
 .arcade-entry #intro, .row-hud, .market-arcade :is(#minimap, .chip.speed, #time, #toast, #dialogue),
-.market-arcade .mobile-actions :is(.is-forward,.is-brake,.is-action,.is-boost) { display:none; }
+.market-arcade .mobile-actions :is(.is-forward,.is-brake,.is-boost) { display:none; }
 .arcade-entry #hud { transition:opacity .4s ease; }
 .market-arcade .row-hud {
   display:block;
@@ -1045,8 +1045,7 @@ kbd {
   line-height: 1;
 }
 
-.mobile-btn.is-boost .mobile-btn-icon,
-.mobile-btn.is-action .mobile-btn-icon {
+.mobile-btn.is-boost .mobile-btn-icon {
   font-size: 22px;
   letter-spacing: 0.02em;
 }
@@ -1055,20 +1054,22 @@ kbd {
   font-size: 14px;
 }
 
-/* Stick handles move. Land hides brake (stick brakes); air shows descend + attack. */
-.mobile-controls .is-forward {
-  display: none;
-}
+.mobile-controls :is(.is-forward,.is-brake) { display:none; }
 
-.mobile-controls[data-mode="land"] .is-brake,
-.mobile-controls[data-mode="land"] .is-action {
-  display: none;
+/* The saucer flies with an unobstructed view. Only explicit menu input
+   reveals controls, including the touch alternatives to flight hotkeys. */
+#hud.airborne > :not(.hud-top),
+#hud.airborne .hud-top > :not(.menu),
+#hud.airborne .menu:not(.is-open),
+#hud:not(.airborne) .flight-actions { display:none; }
+.flight-actions { display:flex; gap:5px; margin-bottom:10px; flex-wrap:wrap; }
+.flight-actions button {
+  border:1px solid #635aba33; background:#f3f2ff; color:#434077;
+  border-radius:10px; padding:0 10px; min-height:42px;
+  font:inherit; font-weight:900; cursor:pointer;
 }
-
-.mobile-controls[data-mode="air"] .is-jump,
-.mobile-controls[data-mode="air"] .is-interact {
-  display: none;
-}
+.flight-actions button:hover { background:#dad9ff; }
+.airborne .menu-panel { max-height:calc(100dvh - 102px); overflow-y:auto; }
 
 /* Hide only on mouse-only desktops — keep for phones/tablets even with a trackpad. */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
@@ -1079,7 +1080,7 @@ kbd {
 
 /* Temple-only controls use the enamel, parchment and brass of the instrument. */
 .temple-entry #intro, .atlas-hud, .observatory :is(#minimap, .chip.speed, #time),
-.observatory .mobile-actions :is(.is-forward,.is-brake,.is-action,.is-boost) { display: none; }
+.observatory .mobile-actions :is(.is-forward,.is-brake,.is-boost) { display: none; }
 .temple-entry #hud { transition: opacity .5s ease; }
 .observatory .atlas-hud {
   display: block;

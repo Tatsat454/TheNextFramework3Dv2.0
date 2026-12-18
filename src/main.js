@@ -13,6 +13,7 @@ import { createVegetation } from "./world/vegetation.js";
 import { createProps } from "./world/props.js";
 import { createLetters } from "./world/letters.js";
 import { createParticles, createFireflies } from "./world/particles.js";
+import { createFlightInput } from "./world/flightInput.js";
 import { createVehicle } from "./world/vehicle.js";
 import { createFollowCamera } from "./world/followCamera.js";
 import { createCycles } from "./world/cycles.js";
@@ -140,6 +141,7 @@ const input = {
   ...keys,
   reset: false,
   steerAxis: 0,
+  throttleAxis: 0,
 };
 
 const syncInputFromKeys = () => {
@@ -152,9 +154,11 @@ const syncInputFromKeys = () => {
   input.action = keys.action;
   input.down = keys.down;
   input.steerAxis = 0;
+  input.throttleAxis = 0;
 };
 
 const clearKeys = () => {
+  flightInput.reset();
   for (const key of Object.keys(keys)) keys[key] = false;
   syncInputFromKeys();
   input.reset = false;
@@ -162,24 +166,19 @@ const clearKeys = () => {
 
 const cycleRideFromUi = () => {
   if (!started || areas.isInsideDungeon() || storm.active) return;
-  keys.boost = false;
-  keys.action = false;
-  keys.down = false;
-  keys.jump = false;
-  input.boost = false;
-  input.action = false;
-  input.down = false;
-  input.jump = false;
-  input.reset = false;
+  clearKeys();
   rideToast = vehicle.cycleRide();
   if (rideToast.id === "ufo") {
     follow.state.intro = 0;
     // Lift the first flight view enough to see the thunderhead above the road.
     follow.state.targetPhi = Math.hypot(vehicle.position.x-GATE.x, vehicle.position.z-GATE.z)<38 ? 1.73 : 1.36;
+    rideToast = null;
+    hud.toast.classList.remove("is-visible");
+    toastTimer = 0;
   } else follow.state.targetPhi = .96;
   follow.alignTo(vehicle.heading);
   follow.setFlyLook(vehicle.ride?.id === "ufo");
-  if (mobile.enabled) mobile.setMode(vehicle.ride?.id === "ufo" ? "air" : "land");
+  if (mobile.enabled && vehicle.ride.id === "ufo") mobile.hide();
 };
 
 const tryInteract = () => {
@@ -193,7 +192,6 @@ const mobile = createMobileControls({
   onInteract: () => {
     tryInteract();
   },
-  onAction: () => tryInteract(),
 });
 const keyMap = {
   KeyW: "forward",
@@ -305,6 +303,9 @@ const music = createMusicEngine();
 const storm = createGodstorm({
   world:islandRoot, terrain, sky, camera, vehicle, follow, cycles, music, mobile, clearKeys,
 });
+const flightInput = createFlightInput(canvas,
+  () => started && !storm.active && isUfoRide() && !hud.menu.classList.contains("is-open"),
+  () => setMenuOpen(true));
 const minimap = createMinimap({ canvas: document.querySelector("#minimap"), terrain, areas: areas.areas });
 let currentArea = null;
 let toastTimer = 0;
@@ -318,6 +319,7 @@ const travel = (index) => {
     ? { x: area.x - area.direction.x * (area.radius - 3), z: area.z - area.direction.z * (area.radius - 3), heading: Math.atan2(area.direction.x, area.direction.z) }
     : spawnPoint;
   vehicle.teleport(target.x, target.z, target.heading);
+  if (vehicle.ride.id === "ufo") follow.alignTo(target.heading);
   follow.snap(vehicle.position);
   follow.shake(0.4);
 };
@@ -340,6 +342,8 @@ window.addEventListener("keydown", (event) => {
     if (event.code === "Enter" || event.code === "Space") start();
     return;
   }
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (isUfoRide() && hud.menu.classList.contains("is-open")) return;
   if (setKey(event.code, true)) event.preventDefault();
   if (event.repeat) return;
   if (isShiftKey(event.code)) {
@@ -360,7 +364,11 @@ window.addEventListener("keydown", (event) => {
       event.preventDefault();
     }
   }
-  if (event.code === "KeyC") follow.toggleChase();
+  if (event.code === "KeyF" && isUfoRide()) {
+    event.preventDefault();
+    keys.action = true;
+  }
+  if (event.code === "KeyC" && !isUfoRide()) follow.toggleChase();
   if (event.code === "KeyT") cycles.skip();
   if (event.code === "KeyE") {
     tryInteract();
@@ -382,32 +390,9 @@ window.addEventListener("keyup", (event) => {
 });
 window.addEventListener("blur", () => {
   clearKeys();
+  follow.releaseLook();
 });
 
-// UFO mouse: left = primary (sonic boom), right = secondary (interact).
-canvas.addEventListener("pointerdown", (event) => {
-  if (!started || !isUfoRide()) return;
-  if (event.target !== canvas && !canvas.contains(event.target)) return;
-  if (hud.menu?.classList.contains("is-open")) return;
-  if (event.button === 0) {
-    keys.action = true;
-  } else if (event.button === 2) {
-    event.preventDefault();
-    tryInteract();
-  }
-});
-canvas.addEventListener("pointerup", (event) => {
-  if (event.button === 0) keys.action = false;
-});
-canvas.addEventListener("pointercancel", () => {
-  keys.action = false;
-});
-canvas.addEventListener("contextmenu", (event) => {
-  if (isUfoRide()) event.preventDefault();
-});
-document.addEventListener("pointerlockchange", () => {
-  if (document.pointerLockElement !== canvas) keys.action = false;
-});
 hud.time.addEventListener("click", () => cycles.skip());
 
 const syncMusicButton = () => {
@@ -431,6 +416,12 @@ music.onTrackChange(() => syncMusicButton());
 
 const setMenuOpen = (open) => {
   if (!hud.menu || !hud.menuToggle || !hud.menuPanel) return;
+  if (open) {
+    clearKeys();
+    follow.releaseLook();
+    if (isUfoRide()) showMenuPage("controls");
+    showControlMode(isUfoRide() ? "air" : "land");
+  }
   hud.menu.classList.toggle("is-open", open);
   hud.menuToggle.setAttribute("aria-expanded", String(open));
   if (open) hud.menuPanel.removeAttribute("hidden");
@@ -464,6 +455,15 @@ hud.menuToggle?.addEventListener("click", (event) => {
 });
 
 hud.menuPanel?.addEventListener("click", (event) => {
+  const flightAction = event.target.closest?.("[data-flight]")?.dataset.flight;
+  if (flightAction && isUfoRide()) {
+    setMenuOpen(false);
+    if (flightAction === "kart") cycleRideFromUi();
+    if (flightAction === "beam") vehicle.toggleLights();
+    if (flightAction === "boost") keys.action = true;
+    if (flightAction === "interact") tryInteract();
+    return;
+  }
   const tab = event.target.closest?.(".menu-tab");
   if (tab?.dataset.page) {
     showMenuPage(tab.dataset.page);
@@ -506,9 +506,10 @@ window.addEventListener("pointerdown", (event) => {
 window.addEventListener(
   "keydown",
   (event) => {
-    if (!started || event.code !== "Escape") return;
-    if (!hud.menu?.classList.contains("is-open")) return;
-    setMenuOpen(false);
+    if (!started || storm.active || event.code !== "Escape" || event.repeat) return;
+    const open = hud.menu.classList.contains("is-open");
+    if (!open && !isUfoRide()) return;
+    setMenuOpen(!open);
     event.preventDefault();
     event.stopImmediatePropagation();
   },
@@ -525,7 +526,6 @@ function start({ silent = false } = {}) {
   if (silent) music.turnOff();
   else music.start().then(syncMusicButton);
   if (mobile.enabled) {
-    mobile.setMode(vehicle.ride?.id === "ufo" ? "air" : "land");
     mobile.show();
   }
 }
@@ -586,6 +586,7 @@ const runDungeonTransition = (transition) => {
 
 const applyWorldSwitch = (transition) => {
   shared.uIndoor.value = transition.inDungeon ? (transition.indoorMode ?? 1) : 0;
+  flightInput.reset();
   if (transition.inDungeon) {
     islandRoot.visible = false;
     transition.dungeonGroup.visible = true;
@@ -674,9 +675,9 @@ function tick(now) {
 
   if (started) {
     syncInputFromKeys();
+    keys.action = false;
     if (inDungeon) {
       if (mobile.enabled && (activeTemple || (activeArcade && !activeArcade.playing))) {
-        mobile.setMode("land");
         mobile.show();
         mobile.applyTo(input);
         if (input.steerAxis > .15) input.right = true;
@@ -686,13 +687,15 @@ function tick(now) {
       areas.updateDungeonPlayer(dt, input, follow.lookHeading());
       input.reset = false;
     } else {
-      if (mobile.enabled) {
-        mobile.setMode(vehicle.ride?.id === "ufo" ? "air" : "land");
+      const flying = vehicle.ride.id === "ufo";
+      if (flying) {
+        mobile.hide();
+        flightInput.applyTo(input);
+      } else if (mobile.enabled) {
         mobile.show();
         mobile.applyTo(input);
       }
       const steps = dt > 1 / 50 ? 2 : 1;
-      const flying = vehicle.ride?.id === "ufo";
       follow.setFlyLook(flying);
       const look = {
         heading: follow.lookHeading(),
@@ -703,12 +706,12 @@ function tick(now) {
         input.reset = false;
       }
       if (vehicle.state.impact > 4) follow.shake(vehicle.state.impact * 0.035);
-      const letterImpact = letters.collide(vehicle.position, vehicle.velocity, vehicle.radius);
+      const letterImpact = flying ? 0 : letters.collide(vehicle.position, vehicle.velocity, vehicle.radius);
       if (letterImpact > 3) follow.shake(letterImpact * 0.03);
     }
   }
   if (!inDungeon) {
-    letters.update(dt);
+    letters.update(dt, isUfoRide() && vehicle.lights ? vehicle.position : null);
     particles.update(dt);
     props.update(dt, elapsed, shared.uNight.value);
   }
@@ -746,10 +749,7 @@ function tick(now) {
     hud.toastEyebrow.textContent = "Now riding";
     hud.toastName.textContent = rideToast.name;
     hud.toastName.style.color = rideToast.color;
-    hud.toastTagline.textContent =
-      rideToast.id === "ufo"
-        ? "WASD strafe · Space up · Shift down · mouse aim · LMB attack · RMB interact · V switches"
-        : "WASD drive, Shift boost, R respawn, Space jump, V switches — or use the stick";
+    hud.toastTagline.textContent = "WASD drive · Shift boost · Space jump · V switch";
     hud.toast.classList.add("is-visible");
     hud.toast.classList.remove("is-link", "has-progress", "is-story");
     delete hud.toast.dataset.url;
@@ -775,7 +775,6 @@ function tick(now) {
     hud.toast.classList.add("is-visible", "is-link");
     hud.toast.classList.remove("has-progress", "is-story");
     toastTimer = opened.blocked ? 6 : 2.6;
-    follow.setBlockLock(true);
   } else if (prompt) {
     hud.toastEyebrow.textContent = prompt.project
       ? (mobile.enabled ? "Constellation lit" : "Constellation lit  ·  E to open")
@@ -790,9 +789,7 @@ function tick(now) {
     hud.toast.classList.toggle("is-story", Boolean(prompt.bio));
     hud.toast.classList.remove("has-progress");
     toastTimer = 0;
-    follow.setBlockLock(true);
   } else {
-    follow.setBlockLock(false);
     if (hud.toast.dataset.live) {
       hideToast();
       toastTimer = 0;
@@ -812,6 +809,7 @@ function tick(now) {
   const activeTarget = inDungeon && activeHuman ? activeHuman : vehicle;
   follow.update(dt, activeTarget.position, activeTarget.heading, activeTarget.velocity, {
     soar: !inDungeon && vehicle.ride?.id === "ufo",
+    groundHeight,
     indoor: inDungeon,
     temple: !!activeTemple,
     arcade: !!activeArcade,
@@ -842,10 +840,11 @@ function tick(now) {
     hud.speed.textContent = speed;
   }
 
-  if (!inDungeon) {
+  if (!inDungeon && !isUfoRide()) {
     minimap.draw(vehicle.position, vehicle.heading, 0, currentArea);
   }
 
+  hud.hud.classList.toggle("airborne", started && isUfoRide());
   storm.updateGate(elapsed, started && !inDungeon && isUfoRide() && !hud.menu?.classList.contains("is-open"));
   if (storm.active) {
     hideToast();

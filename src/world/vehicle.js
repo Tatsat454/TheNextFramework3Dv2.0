@@ -133,6 +133,7 @@ function buildCar() {
   return { root, body, wheels, lampMaterial, tailMaterial, flag };
 }
 
+const BOOST_COOLDOWN = 2.4;
 const FLY_HOVER = 9;
 const FLY_CEILING = 78;
 const FLY_CLEARANCE = 1.6;
@@ -249,7 +250,7 @@ function buildUfo() {
     }
   });
 
-  return { holder, body, rimSpin, lampMaterial, coreMaterial, visorMaterial, beamMaterial };
+  return { holder, body, rimSpin, lampMaterial, coreMaterial, visorMaterial, beamMaterial, beam };
 }
 
 function createSonicBoom() {
@@ -297,6 +298,13 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
   const applyRide = () => {
     const ride = rides[rideIndex];
     const isCar = ride.id === "car";
+    velocity.set(0,0);
+    state.stunt = null;
+    state.boostWait = 0;
+    state.actionLatch = false;
+    state.sinkTimer = 0;
+    state.ufoLight = false;
+    boom.active = boom.group.visible = false;
     car.body.visible = isCar;
     for (const wheel of car.wheels) wheel.steer.visible = isCar;
     ufo.holder.visible = ride.id === "ufo";
@@ -306,7 +314,6 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
       state.grounded = false;
       state.airspeed = 0;
       state.vy = 0;
-      state.stunt = null;
     } else {
       position.y = ground;
       state.grounded = true;
@@ -345,6 +352,7 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
     inWater: false,
     jumpLatch: false,
     airspeed: 0,
+    clearance: FLY_HOVER,
     flightPitch: 0,
     flightRoll: 0,
     stunt: null,
@@ -353,14 +361,18 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
     stuntLatch: false,
     actionLatch: false,
     prevThrottle: 0,
-    ufoLight: true,
+    ufoLight: false,
+    boostWait: 0,
   };
 
   const respawn = (x, z, h) => {
     const lift = flying() ? FLY_HOVER : 2.5;
     position.set(x, groundHeight(x, z) + lift, z);
     velocity.set(0, 0);
-    state.vy = flying() ? 0 : 0;
+    state.vy = 0;
+    state.boostWait = 0;
+    state.actionLatch = false;
+    boom.active = boom.group.visible = false;
     state.heading = h;
     state.grounded = !flying();
     state.sinkTimer = 0;
@@ -477,12 +489,15 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
   };
 
   const updateFlight = (dt, input, look = {}) => {
-    // Hover craft: face mouse aim, WASD strafe relative to that facing.
+    // Horizontal travel follows the camera independently of vertical input.
     const aimHeading = look.heading ?? state.heading;
     state.heading = dampAngle(state.heading, aimHeading, 14, dt);
 
-    const wantAction = !!(input.action || input.reset);
-    if (wantAction && !state.actionLatch && !state.stunt) {
+    state.boostWait = Math.max(0, state.boostWait - dt);
+    const wantAction = !!input.action;
+    if (wantAction && !state.actionLatch && !state.stunt && !state.boostWait) {
+      state.boostWait = BOOST_COOLDOWN;
+      state.heading = aimHeading;
       startStunt("boom");
       fireSonicBoom();
     }
@@ -492,42 +507,17 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
 
     const fx = Math.sin(aimHeading);
     const fz = Math.cos(aimHeading);
-    const rx = Math.cos(aimHeading);
-    const rz = -Math.sin(aimHeading);
-
-    let wishX = 0;
-    let wishZ = 0;
-    if (input.forward) {
-      wishX += fx;
-      wishZ += fz;
-    }
-    if (input.backward) {
-      wishX -= fx;
-      wishZ -= fz;
-    }
-    if (input.right) {
-      wishX += rx;
-      wishZ += rz;
-    }
-    if (input.left) {
-      wishX -= rx;
-      wishZ -= rz;
-    }
-    const wishLen = Math.hypot(wishX, wishZ);
-    if (wishLen > 1e-4) {
-      wishX /= wishLen;
-      wishZ /= wishLen;
-    }
-
-    const cruise = 16;
-    const accel = wishLen > 0 ? 5.5 : 4.2;
-    let vx = damp(velocity.x, wishX * cruise, accel, dt);
-    let vz = damp(velocity.y, wishZ * cruise, accel, dt);
-
-    // Vertical hover — Space up, Shift down; otherwise hold altitude.
-    const climb = (input.jump ? 1 : 0) - (input.down ? 1 : 0);
-    const verticalTarget = climb * 14;
-    state.vy = damp(state.vy, verticalTarget, climb !== 0 ? 6 : 8, dt);
+    // Screen right is forward crossed with world up. Normalize diagonals
+    // without flattening short analog stick deflections into full throttle.
+    const rx = -fz, rz = fx;
+    const along = Number(!!input.forward) - Number(!!input.backward) || input.throttleAxis || 0;
+    const across = Number(!!input.right) - Number(!!input.left) || input.steerAxis || 0;
+    const cruise = 16 / Math.max(1, Math.hypot(along,across));
+    const accelerating = along || across;
+    let vx = accelerating ? damp(velocity.x, (fx*along + rx*across)*cruise, 16, dt) : 0;
+    let vz = accelerating ? damp(velocity.y, (fz*along + rz*across)*cruise, 16, dt) : 0;
+    const climb = Number(!!input.jump) - Number(!!input.down);
+    state.vy = climb ? damp(state.vy, climb*14, 16, dt) : 0;
 
     let posePitch = state.flightPitch;
     let poseRoll = state.flightRoll;
@@ -560,8 +550,8 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
       // Stay mostly level; slight visual bank toward move direction.
       const localFwd = vx * fx + vz * fz;
       const localRight = vx * rx + vz * rz;
-      posePitch = damp(state.flightPitch, THREE.MathUtils.clamp(-localFwd * 0.018, -0.14, 0.14), 7, dt);
-      poseRoll = damp(state.flightRoll, THREE.MathUtils.clamp(-localRight * 0.022, -0.18, 0.18), 7, dt);
+      posePitch = damp(state.flightPitch, THREE.MathUtils.clamp(localFwd * 0.018, -0.14, 0.14), 7, dt);
+      poseRoll = damp(state.flightRoll, THREE.MathUtils.clamp(localRight * 0.022, -0.18, 0.18), 7, dt);
     }
 
     let nextX = position.x + vx * dt;
@@ -588,9 +578,10 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
       if (state.vy > 0) state.vy = 0;
     }
 
+    state.clearance = position.y - (floor - FLY_CLEARANCE);
     velocity.set(vx, vz);
     const speed = Math.hypot(vx, vz);
-    state.airspeed = speed;
+    state.airspeed = Math.hypot(speed, state.vy);
     state.steer = damp(state.steer, THREE.MathUtils.clamp(-(vx * rx + vz * rz) * 0.08, -1, 1), 8, dt);
     state.flightPitch = posePitch;
     state.flightRoll = poseRoll;
@@ -864,6 +855,9 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
       ufo.rimSpin.rotation.y += (1.4 + Math.abs(forwardSpeed) * 0.06 + (dash ? 4 : 0)) * dt;
       const night = shared.uNight.value;
       const lit = state.ufoLight ? 1 : 0;
+      const length = Math.min(12, state.clearance) + .3;
+      ufo.beam.scale.y = length/9.2;
+      ufo.beam.position.y = .3 - length/2;
       const pulse = 0.55 + night * 0.35 + lit * 0.7 + (dash ? 0.45 : 0) + Math.sin(shared.uTime.value * 8) * 0.08 * lit;
       ufo.lampMaterial.color.setRGB(1, 0.84, 0.4).multiplyScalar(pulse);
       ufo.coreMaterial.color.setRGB(0.5, 1, 0.96).multiplyScalar(0.55 + night * 0.25 + lit * 0.7 + (dash ? 0.35 : 0));

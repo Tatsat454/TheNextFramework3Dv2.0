@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
-import fontData from "three/examples/fonts/helvetiker_bold.typeface.json";
+import fontData from "three/examples/fonts/helvetiker_bold.typeface.json" with {type:"json"};
 import { createSolidMaterial } from "./shading.js";
 import { damp } from "./noise.js";
 
@@ -17,6 +17,7 @@ export function createLetters({ text, origin, heightAt, facing = 0 }) {
   const font = getFont();
   const group = new THREE.Group();
   const letters = [];
+  let cargo = null;
   const size = 3.1;
   const depth = 1.3;
   const spacing = 0.45;
@@ -67,6 +68,7 @@ export function createLetters({ text, origin, heightAt, facing = 0 }) {
     group.add(pivot);
     letters.push({
       pivot,
+      lift: 0,
       home: new THREE.Vector2(x, z),
       position: new THREE.Vector2(x, z),
       velocity: new THREE.Vector2(),
@@ -87,7 +89,7 @@ export function createLetters({ text, origin, heightAt, facing = 0 }) {
 
   const sync = (letter) => {
     const y = heightAt(letter.position.x, letter.position.y);
-    letter.pivot.position.set(letter.position.x, y + Math.sin(letter.tilt) * depth * 0.45, letter.position.y);
+    letter.pivot.position.set(letter.position.x, y + letter.lift + Math.sin(letter.tilt) * depth * 0.45, letter.position.y);
     quaternion.setFromAxisAngle(up, letter.yaw);
     tiltQuaternion.setFromAxisAngle(letter.tiltAxis, letter.tilt);
     letter.pivot.quaternion.copy(tiltQuaternion).multiply(quaternion);
@@ -125,8 +127,39 @@ export function createLetters({ text, origin, heightAt, facing = 0 }) {
       }
       return impact;
     },
-    update(dt) {
+    get carrying() { return !!cargo; },
+    update(dt, beam) {
+      // Only the nearest letter within the cone is picked up. On release
+      // the existing spring returns it to its original place in the sign.
+      if (cargo && (!beam || Math.hypot(cargo.position.x-beam.x,cargo.position.y-beam.z)>5)) {
+        cargo.returning = true;
+        cargo = null;
+      }
+      if (beam && !cargo) {
+        let nearest = 2.6;
+        for (const letter of letters) {
+          const distance = Math.hypot(letter.position.x-beam.x,letter.position.y-beam.z);
+          const gap = beam.y-heightAt(letter.position.x,letter.position.y);
+          if (!letter.returning && distance<nearest && gap>=5 && gap<=12) {
+            cargo = letter;
+            nearest = distance;
+          }
+        }
+      }
       for (const letter of letters) {
+        if (letter === cargo) {
+          letter.velocity.set(0,0);
+          letter.tiltVelocity = letter.yawVelocity = letter.restTimer = 0;
+          letter.position.x = damp(letter.position.x,beam.x,18,dt);
+          letter.position.y = damp(letter.position.y,beam.z,18,dt);
+          const ground = heightAt(letter.position.x,letter.position.y);
+          letter.lift = damp(letter.lift,Math.max(0,beam.y-ground-4.8),12,dt);
+          letter.tilt = damp(letter.tilt,0,8,dt);
+          letter.yaw += dt*.9;
+          sync(letter);
+          continue;
+        }
+        letter.lift = damp(letter.lift,0,7,dt);
         if (letter.returning) {
           letter.position.x = damp(letter.position.x, letter.home.x, 3, dt);
           letter.position.y = damp(letter.position.y, letter.home.y, 3, dt);

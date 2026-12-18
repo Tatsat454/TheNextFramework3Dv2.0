@@ -45,10 +45,10 @@ Inspired by [Bruno Simon](https://bruno-simon.com). Built with Three.js, Vite, a
 
 ### Vehicles (`V` to cycle)
 - **Kart** — the main ride. Boost with Shift, jump with Space, respawn with `R`.
-- **UFO** — full air mode: mouse look, sonic boom, somersault, loop, and a light beam.
+- **UFO** — fly freely with an unobstructed view, automatic hover, sonic boost and a tractor beam.
 
 ### Mobile (Bruno Simon–style)
-On touch devices: left **joystick** steers, right buttons **boost / accelerate / brake / jump**, plus **V** (swap ride) and **E** (interact).
+On touch devices, use the left joystick to drive. Double-tap it to switch to the UFO. Tap the scene during flight to open the menu and switch back.
 
 ### Temple of Tribulations · The Ancient Observatory
 
@@ -126,7 +126,7 @@ Sam protects the links at Stone Circle. Talk with **E**. Pedestals open:
 |-------|--------|
 | Enter / Start | Begin the island + music |
 | `V` | Cycle Kart → UFO |
-| `C` | Chase camera |
+| `C` | Kart chase camera |
 | `T` / Day chip | Skip day / night phase |
 | `E` / Click | Talk, enter halls, open links |
 | `Esc` | Close menu / leave hall / leave cabinet |
@@ -145,13 +145,18 @@ Sam protects the links at Stone Circle. Talk with **E**. Pedestals open:
 ### Air (UFO)
 | Input | Action |
 |-------|--------|
-| Mouse | Look / steer |
-| `W` / `S` | Fly forward / descend |
-| `A` `D` | Yaw |
-| Space / Ctrl | Pitch up / down |
-| Shift | Sonic boom |
-| `Q` / `F` | Somersault / loop |
-| `L` | Light beam |
+| Drag | Look around |
+| `W` / `S` | Move forward / backward along the camera heading |
+| `A` / `D` | Strafe left / right |
+| Space / Shift | Ascend / descend |
+| Release movement keys | Hover in place |
+| `F` | Sonic boost with a 2.4-second recharge |
+| `L` | Toggle the tractor beam. Hover 5–12 m above a FRAMEWORK letter to lift it. Switch off to return it home. |
+| `E` | Interact |
+| `V` | Return to kart |
+| Click, tap or Esc | Open the island menu |
+
+On touchscreens, drag on the left to move, in the middle to look, or at the right edge to change altitude. Lift your finger to hover. Tap the scene for Boost, Beam, Interact and Kart.
 
 ### Halls
 WASD walk · Shift sprint · Space jump · Esc leave

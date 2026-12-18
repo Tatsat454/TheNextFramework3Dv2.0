@@ -24,7 +24,7 @@ export function createFollowCamera(camera, domElement) {
     lastY: 0,
     idle: 0,
     flyLook: false,
-    blockLock: false,
+    pointerId: null,
   };
 
   const look = (dx, dy) => {
@@ -35,51 +35,34 @@ export function createFollowCamera(camera, domElement) {
   };
 
   const releaseLook = () => {
+    const id = state.pointerId;
+    state.pointerId = null;
     state.dragging = false;
-    if (document.pointerLockElement === domElement) document.exitPointerLock?.();
+    if (id != null && domElement.hasPointerCapture(id)) domElement.releasePointerCapture(id);
   };
 
-  // Kart: classic click-drag orbit.
-  // UFO: pointer-lock aim — left click does not unlock (abilities handled in main).
+  // One finger owns the orbit. Stick and altitude touches stay independent.
   domElement.addEventListener("pointerdown", (event) => {
-    if (state.flyLook) {
-      if (state.blockLock) return;
-      if (event.button === 0 || event.button === 2) {
-        if (document.pointerLockElement !== domElement) {
-          domElement.requestPointerLock?.();
-        }
-        state.dragging = true;
-        state.lastX = event.clientX;
-        state.lastY = event.clientY;
-      }
-      return;
-    }
-
-    if (event.button !== 0) return;
-
-    // Dragging the orbit cancels chase lock
-    state.chase = false;
+    if (event.button !== 0 || state.dragging) return;
+    if (!state.flyLook) state.chase = false;
     state.dragging = true;
+    state.pointerId = event.pointerId;
     state.lastX = event.clientX;
     state.lastY = event.clientY;
     domElement.setPointerCapture(event.pointerId);
   });
 
   domElement.addEventListener("pointermove", (event) => {
-    const locked = state.flyLook && document.pointerLockElement === domElement;
-    if (!state.dragging && !locked) return;
-    const dx = locked ? event.movementX : event.clientX - state.lastX;
-    const dy = locked ? event.movementY : event.clientY - state.lastY;
+    if (state.pointerId !== event.pointerId) return;
+    look(event.clientX - state.lastX, event.clientY - state.lastY);
     state.lastX = event.clientX;
     state.lastY = event.clientY;
-    look(dx, dy);
   });
-
-  const release = () => {
-    state.dragging = false;
-  };
-  domElement.addEventListener("pointerup", release);
-  domElement.addEventListener("pointercancel", release);
+  for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
+    domElement.addEventListener(type, event => {
+      if (state.pointerId === event.pointerId) releaseLook();
+    });
+  }
   domElement.addEventListener(
     "wheel",
     (event) => {
@@ -95,17 +78,9 @@ export function createFollowCamera(camera, domElement) {
       state.chase = !state.chase;
     },
     setFlyLook(on) {
-      // Important: do NOT releaseLook every frame when already off —
-      // that was killing kart click-drag immediately.
       if (state.flyLook === on) return;
+      releaseLook();
       state.flyLook = on;
-      if (!on) releaseLook();
-    },
-    setBlockLock(on) {
-      if (state.blockLock === on) return;
-      state.blockLock = on;
-      // Unlock UFO look so toast links are clickable; kart drag stays free
-      if (on && state.flyLook) releaseLook();
     },
     releaseLook,
     alignTo(heading) {
@@ -134,7 +109,7 @@ export function createFollowCamera(camera, domElement) {
       state.chaseTheta += delta;
     },
     lookHeading() {
-      if (state.inShot) return state.theta - Math.PI;
+      if (state.inShot || state.flyLook) return state.theta - Math.PI;
       return Math.atan2(smoothedFocus.x - camera.position.x, smoothedFocus.z - camera.position.z);
     },
     shake(amount) {
@@ -152,12 +127,12 @@ export function createFollowCamera(camera, domElement) {
     },
     update(dt, target, heading, velocity, options = {}) {
       lookAhead.set(velocity.x * (options.indoor ? 0.12 : 0.32), 0, velocity.y * (options.indoor ? 0.12 : 0.32));
-      lookAhead.clampLength(0, options.indoor ? 1.8 : 7);
+      lookAhead.clampLength(0, options.soar ? 2 : options.indoor ? 1.8 : 7);
       focus.copy(target).add(lookAhead);
       focus.y += options.temple ? 2.55 : options.arcade ? 2.45 : options.indoor ? 1.55 : options.soar ? 0.4 : 1.2;
-      smoothedFocus.x = damp(smoothedFocus.x, focus.x, options.indoor ? 10 : 5, dt);
-      smoothedFocus.y = damp(smoothedFocus.y, focus.y, options.indoor ? 8 : 3, dt);
-      smoothedFocus.z = damp(smoothedFocus.z, focus.z, options.indoor ? 10 : 5, dt);
+      smoothedFocus.x = damp(smoothedFocus.x, focus.x, options.soar ? 13 : options.indoor ? 10 : 5, dt);
+      smoothedFocus.y = damp(smoothedFocus.y, focus.y, options.soar ? 11 : options.indoor ? 8 : 3, dt);
+      smoothedFocus.z = damp(smoothedFocus.z, focus.z, options.soar ? 13 : options.indoor ? 10 : 5, dt);
 
       let theta;
       let phi;
@@ -184,9 +159,9 @@ export function createFollowCamera(camera, domElement) {
           phi = THREE.MathUtils.clamp(phi+.36,.79,1.71);
         }
       } else if (options.soar) {
-        // UFO: free mouse orbit (pointer-lock or drag)
-        state.theta = damp(state.theta, state.targetTheta, 8, dt);
-        state.phi = damp(state.phi, state.targetPhi, 8, dt);
+        // Keep the horizon level while the saucer banks independently.
+        state.theta = damp(state.theta, state.targetTheta, 15, dt);
+        state.phi = damp(state.phi, state.targetPhi, 15, dt);
         state.radius = damp(state.radius, state.targetRadius, 6, dt);
         theta = state.theta;
         phi = state.phi;
@@ -220,7 +195,10 @@ export function createFollowCamera(camera, domElement) {
       state.viewTheta = theta;
       offset.setFromSphericalCoords(radius, phi, theta);
       camera.position.copy(smoothedFocus).add(offset);
-      if (options.temple) {
+      if (options.soar && options.groundHeight) {
+        const floor = options.groundHeight(camera.position.x,camera.position.z);
+        camera.position.y = Math.max(camera.position.y, floor + 1.3);
+      } else if (options.temple) {
         const horizontal = Math.hypot(camera.position.x,camera.position.z);
         if (horizontal > 17.6) {
           camera.position.x *= 17.6 / horizontal;

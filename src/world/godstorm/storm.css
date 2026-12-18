@@ -31,12 +31,6 @@
 #godstorm header, #godstorm footer { position:absolute; left:22px; right:22px; display:flex; align-items:center; justify-content:space-between; }
 #godstorm header { top:max(env(safe-area-inset-top),17px); }
 .gs-identity,.gs-actions,.gs-buttons { display:flex; gap:9px; align-items:center; }
-.gs-approach {
-  position:fixed; left:50%; bottom:6vh; transform:translateX(-50%);
-  padding:11px 18px; border:1px solid #ffdc87a1; background:#14112dd9;
-  color:#ffe8ad; font-weight:800; border-radius:24px;
-  pointer-events:none; white-space:nowrap;
-}
 .gs-identity b { font:700 19px Georgia,serif; letter-spacing:.13em; color:var(--gold); }
 .gs-hearts { display:flex; gap:4px; margin-top:7px; transform:skewX(-22deg); }
 .gs-hearts i { width:41px; height:7px; background:#ffd474; border:1px solid #fff6cf; box-shadow:0 0 10px #ffb93966; }
