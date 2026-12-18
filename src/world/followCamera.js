@@ -30,7 +30,7 @@ export function createFollowCamera(camera, domElement) {
   const look = (dx, dy) => {
     state.targetTheta -= dx * 0.006;
     // Allow looking further up indoors/outdoors (was capped too low for dungeon ceilings)
-    state.targetPhi = THREE.MathUtils.clamp(state.targetPhi - dy * 0.0045, 0.28, 1.52);
+    state.targetPhi = THREE.MathUtils.clamp(state.targetPhi - dy * 0.0045, 0.28, state.flyLook ? 1.79 : 1.52);
     state.idle = 0;
   };
 

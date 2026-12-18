@@ -1,4 +1,6 @@
 import "./style.css";
+import { createGodstorm } from "./world/godstorm.js";
+import { GATE } from "./world/godstorm/battle.js";
 import { arcadeFov } from "./world/arcade/layout.js";
 import * as THREE from "three";
 import { mulberry32 } from "./world/noise.js";
@@ -159,7 +161,7 @@ const clearKeys = () => {
 };
 
 const cycleRideFromUi = () => {
-  if (!started || areas.isInsideDungeon()) return;
+  if (!started || areas.isInsideDungeon() || storm.active) return;
   keys.boost = false;
   keys.action = false;
   keys.down = false;
@@ -170,6 +172,11 @@ const cycleRideFromUi = () => {
   input.jump = false;
   input.reset = false;
   rideToast = vehicle.cycleRide();
+  if (rideToast.id === "ufo") {
+    follow.state.intro = 0;
+    // Lift the first flight view enough to see the thunderhead above the road.
+    follow.state.targetPhi = Math.hypot(vehicle.position.x-GATE.x, vehicle.position.z-GATE.z)<38 ? 1.73 : 1.36;
+  } else follow.state.targetPhi = .96;
   follow.alignTo(vehicle.heading);
   follow.setFlyLook(vehicle.ride?.id === "ufo");
   if (mobile.enabled) mobile.setMode(vehicle.ride?.id === "ufo" ? "air" : "land");
@@ -295,6 +302,9 @@ function updateAtlas(temple, hasProject) {
 }
 
 const music = createMusicEngine();
+const storm = createGodstorm({
+  world:islandRoot, terrain, sky, camera, vehicle, follow, cycles, music, mobile, clearKeys,
+});
 const minimap = createMinimap({ canvas: document.querySelector("#minimap"), terrain, areas: areas.areas });
 let currentArea = null;
 let toastTimer = 0;
@@ -652,6 +662,12 @@ function tick(now) {
   elapsed += dt;
   shared.uTime.value = elapsed;
 
+  if (storm.active) {
+    storm.update(dt);
+    renderer.render(scene,camera);
+    requestAnimationFrame(tick);
+    return;
+  }
   cycles.update(dt);
 
   const inDungeon = areas.isInsideDungeon();
@@ -830,13 +846,32 @@ function tick(now) {
     minimap.draw(vehicle.position, vehicle.heading, 0, currentArea);
   }
 
+  storm.updateGate(elapsed, started && !inDungeon && isUfoRide() && !hud.menu?.classList.contains("is-open"));
+  if (storm.active) {
+    hideToast();
+    toastTimer=0;
+    revealTime=-1;
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }
 
 // A shareable entrance to the hall. Default visits still start on the island.
 const arcadeEntry = document.documentElement.classList.contains("arcade-entry");
-if (arcadeEntry || document.documentElement.classList.contains("temple-entry")) {
+if (document.documentElement.classList.contains("storm-entry")) {
+  // Shareable approach. The normal route still requires finding and entering the cloud.
+  start({silent:true});
+  cycleRideFromUi();
+  rideToast=null;
+  vehicle.teleport(GATE.x,GATE.z+25,Math.PI);
+  vehicle.position.y=GATE.y;
+  follow.state.phi=follow.state.targetPhi=1.46;
+  follow.alignTo(Math.PI);
+  follow.snap(vehicle.position);
+  follow.update(0,vehicle.position,vehicle.heading,vehicle.velocity,{soar:true});
+  shared.uRevealRadius.value=600;
+  revealTime=-1;
+} else if (arcadeEntry || document.documentElement.classList.contains("temple-entry")) {
   start({silent:true});
   travel(areas.areas.findIndex(a => a.id === (arcadeEntry ? "market" : "isle")));
   areas.update(0, 0, vehicle.position);

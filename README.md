@@ -82,6 +82,24 @@ Walk with **WASD**, drag to look around, and click or tap a cabinet. **E** plays
 
 Personal bests are saved in the browser and appear on the rear wall, in the list and on each machine. The interior uses procedural Three.js geometry, live game previews and a low-resolution floor reflection. The island pavilion still uses the existing GLB.
 
+### Godstorm
+
+<details>
+<summary>Hidden encounter and controls</summary>
+
+From spawn, switch to the UFO with **V**, rise with **Space** and fly forward with **W** into the dark cloud with a lightning emblem. The `?godstorm` link starts the UFO at the right altitude, facing the cloud.
+
+Zeus emerges from the storm. The Titans wait for your first move. Both cinematics can be skipped with **Enter** and respect reduced motion.
+
+- **WASD** flies relative to the locked Titan. **Q** climbs and **Shift** descends. Press **E** or select a name to change the camera lock.
+- Aim with the mouse or drag on the scene. Click or tap for a quick bolt, or hold until the reticle fills and release for a charged throw. **Space** also throws at the reticle. Aim at the glowing chest cores for extra damage.
+- Press **F** or **Dive** to rush the locked Titan, strike and rebound. Fly out of a meteor's red ring to add one damage to your next attack. On touch, use the directional buttons and altitude arrows while aiming.
+- Defeat all three Titans before taking three hits. The final blow triggers a finishing sequence and the storm clears. Your fastest victory is saved on this device.
+
+**P** pauses or resumes, **R** replays after a result and **Esc** returns to the UFO. The sound toggle controls synthesized combat effects. The direct preview opens quietly.
+
+</details>
+
 ### Music player
 Island playlist loops from the menu (Epidemic Sound tracks):
 
@@ -170,9 +188,6 @@ Music and minigames graduated from “coming soon” to “in the world.”
 ---
 
 ## Coming soon
-
-### Zeus lightning cloud
-Drive into a storm. Camera shifts — you become Zeus — and you blast the island with lightning.
 
 ### Space portal
 Cross into a vibey universe that reacts to the music — part flight, part visualizer.
