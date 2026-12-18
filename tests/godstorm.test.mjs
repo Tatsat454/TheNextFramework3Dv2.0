@@ -6,6 +6,7 @@ import { makeTitan, makeZeus, carvedMaterial } from "../src/world/godstorm/sculp
 import { createDirector, performancePose, pickThrow } from "../src/world/godstorm/director.js";
 import { createTerrain } from "../src/world/terrain.js";
 import { createVehicle } from "../src/world/vehicle.js";
+import { stormEffects } from "../src/world/godstorm/effects.js";
 import { stormAudio } from "../src/world/godstorm/audio.js";
 
 const terrain=createTerrain();
@@ -242,4 +243,32 @@ test("audio defaults to quiet when the island is muted and follows pause",()=>{
   assert.equal(s.audible,false);
   s.cue("strike");
   s.stop();
+});
+
+test("lightning flies in a straight line and holds its release orientation through impact",()=>{
+  const stage=new T.Group(),hand=new T.Group(),weapon=new T.Group();
+  weapon.name="Golden bolt";
+  hand.add(weapon);
+  const effects=stormEffects(stage,weapon);
+  const missile=stage.getObjectByName("Golden bolt");
+  const start=new T.Vector3(0,3,0);
+  for(const [power,end] of [[0,[0,3,-50]],[1,[21,18,-36]],[2.4,[-16,-11,25]]]) {
+    hand.rotation.set(.3,power,-.31);
+    weapon.rotation.y=.15;
+    weapon.scale.setScalar(1);
+    const release=weapon.getWorldQuaternion(new T.Quaternion());
+    // The rig hides the held weapon on the release frame.
+    weapon.scale.setScalar(0);
+    const target=new T.Vector3(...end);
+    effects.launch(start,target,power);
+    for(const u of [0,.1,.25,.5,.75,.99]) {
+      hand.rotation.y+=.4;
+      effects.update(1/60,u,u,false,0);
+      assert.ok(missile.visible);
+      assert.ok(missile.position.distanceTo(start.clone().lerp(target,u))<1e-6);
+      assert.ok(release.angleTo(missile.quaternion)<1e-6);
+    }
+    effects.update(1/60,1,1,false,0);
+    assert.equal(missile.visible,false);
+  }
 });

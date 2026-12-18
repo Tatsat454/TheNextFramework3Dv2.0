@@ -53,7 +53,6 @@ export function lightning(parent, color=gold, width=.16) {
 
 export function stormEffects(parent,weapon) {
   const missile=weapon.clone();
-  const screenDirection=new T.Vector3(),inverse=new T.Quaternion();
   const normal=new T.Vector3(0,0,1),direction=normal.clone(),source=new T.Vector3(),destination=new T.Vector3();
   const ring=new T.Mesh(new T.RingGeometry(.91,1,60),new T.MeshBasicMaterial({
     color:"#ffe494",side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending
@@ -136,11 +135,14 @@ export function stormEffects(parent,weapon) {
       source.copy(hand);
       destination.copy(point);
       direction.subVectors(destination,source).normalize();
-
+      // The held bolt is scaled to zero at release. Read the hand's orientation
+      // and local grip separately to avoid decomposing a singular world matrix.
+      weapon.parent.getWorldQuaternion(missile.quaternion);
+      missile.quaternion.multiply(weapon.quaternion);
       missile.scale.setScalar(1.43+charge*.84);
       burst(hand,"#fff195",8);
     },
-    update(dt,t,progress,reduced,clear,camera){
+    update(dt,t,progress,reduced,clear){
       rain.visible=!reduced && clear<1;
       rain.material.opacity=.21*(1-clear);
       rain.position.y=-((t*26)%40);
@@ -149,18 +151,8 @@ export function stormEffects(parent,weapon) {
       missile.visible=beam.root.visible=progress>=0 && progress<1;
       if(missile.visible) {
         missile.position.lerpVectors(source,destination,progress);
-        // A shallow arc keeps the silhouette visible even for a straight-ahead shot.
-        const length=source.distanceTo(destination);
-        const arc=Math.min(6.6,length*.115);
-        missile.position.y+=Math.sin(progress*Math.PI)*arc;
-        const previous=Math.max(0,progress-15/Math.max(length,1));
-        origin.lerpVectors(source,destination,previous);
-        origin.y+=Math.sin(previous*Math.PI)*arc;
-        screenDirection.subVectors(missile.position,origin).applyQuaternion(inverse.copy(camera.quaternion).invert());
-        const roll=Math.atan2(screenDirection.y,screenDirection.x)-.83;
-        missile.quaternion.copy(camera.quaternion);
-        missile.rotateZ(roll);
-        missile.rotateY(-.47);
+        const tail=Math.min(15,source.distanceTo(missile.position));
+        origin.copy(missile.position).addScaledVector(direction,-tail);
         beam.draw(origin,missile.position,seed,.73);
       }
       ring.visible=flash.visible=fork.root.visible=boltTime>0;

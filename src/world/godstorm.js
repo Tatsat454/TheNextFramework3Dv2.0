@@ -472,7 +472,7 @@ export function createGodstorm({world,terrain,sky,camera,vehicle,follow,cycles,m
     const clear=battle.last?smooth(battle.finish,SMITE,4.23):0;
     weather(clear);
     director.frame(battle,delta,clock,reduced.matches);
-    fx.update(delta,time,progress,reduced.matches,clear,camera);
+    fx.update(delta,time,progress,reduced.matches,clear);
     sky.mesh.position.copy(camera.position);
     hud();
   }
