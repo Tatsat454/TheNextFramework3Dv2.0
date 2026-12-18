@@ -89,12 +89,16 @@ Personal bests are saved in the browser and appear on the rear wall, in the list
 
 From spawn, switch to the UFO with **V**, rise with **Space** and fly forward with **W** into the dark cloud with a lightning emblem. The `?godstorm` link starts the UFO at the right altitude, facing the cloud.
 
-Zeus emerges from the storm. The Titans wait for your first move. Both cinematics can be skipped with **Enter** and respect reduced motion.
+The cloud takes Zeus through three dimensions. Fight Atlas in the Gilded Heights, Rime on the Aurora Shelf, then Cinder in the Ember Caldera. Atlas waits for your first move. Press **Enter** to skip cinematics and realm transitions. Reduced motion skips them automatically.
 
-- **WASD** flies relative to the locked Titan. **Q** climbs and **Shift** descends. Press **E** or select a name to change the camera lock.
-- Aim with the mouse or drag on the scene. Click or tap for a quick bolt, or hold until the reticle fills and release for a charged throw. **Space** also throws at the reticle. Aim at the glowing chest cores for extra damage.
-- Press **F** or **Dive** to rush the locked Titan, strike and rebound. Fly out of a meteor's red ring to add one damage to your next attack. On touch, use the directional buttons and altitude arrows while aiming.
-- Defeat all three Titans before taking three hits. The final blow triggers a finishing sequence and the storm clears. Your fastest victory is saved on this device.
+- **WASD** flies relative to the locked Titan. **Q** climbs and **Shift** descends. Each arena locks the camera to its Titan.
+- **Double-click**, **double-tap** the scene or press **E** to dash. Hold a direction to steer. With no direction held, Zeus dodges toward the tapped side or changes altitude for a wave or volley. Dash from danger in the last 0.22 seconds before impact for a perfect dodge and brief slow motion.
+- Aim with the mouse or drag on the scene. Click or tap for a quick bolt, or hold until the reticle fills and release for a charged throw. **Space** also throws at the reticle. Dodge the marked attack to open the attacking Titan’s chest. Release at the glowing core before the plates close. A charged hit does five damage and a quick bolt does three.
+- Press **F** or **Dive** to rush the locked Titan, strike an open core for three damage and rebound. On touch, use the directional buttons and altitude arrows while aiming.
+- Atlas digs up boulders and sends shockwaves across your altitude. Cinder fires lava volleys and eruptions. Rime casts ice spears and frost prisons. Change altitude for a wave or volley and fly sideways to leave a column. The warning turns green when you are clear.
+- At half health or less, dodge both attacks in a row. Watch for Atlas’s stone fist and Cinder’s flame rush. The core opens for 3.7 seconds after the last dodge.
+- Atlas frees Pip, a tiny storm cloud. Once per remaining dimension, press **U** or **Stormcall** while the core is open for six damage. After Rime, the same attack also restores one missing heart.
+- Win with at least one heart left. Defeating Cinder crowns Pip, who then follows the UFO on the island. The fastest victory and companion unlock are saved on this device when storage is available.
 
 **P** pauses or resumes, **R** replays after a result and **Esc** returns to the UFO. The sound toggle controls synthesized combat effects. The direct preview opens quietly.
 

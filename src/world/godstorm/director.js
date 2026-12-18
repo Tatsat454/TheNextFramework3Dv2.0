@@ -1,5 +1,5 @@
 import * as T from "three";
-import { CONTACT, DIVE, REVEAL, SMITE, WIND } from "./battle.js";
+import { CROSSING, DASH, CONTACT, DIVE, REVEAL, SMITE, WIND } from "./battle.js";
 
 const {smoothstep:smooth,clamp,lerp}=T.MathUtils;
 const v=()=>new T.Vector3();
@@ -10,7 +10,7 @@ export function pickThrow(camera,actors,titans,x,y) {
   ray.setFromCamera({x,y},camera);
   let target=null,point=ray.ray.at(145,v()),core=false,best=Infinity;
   actors.forEach((actor,i)=>{
-    if(!titans[i].hp) return;
+    if(!titans[i].hp || !actor.root.visible) return;
     actor.root.updateWorldMatrix(true,true);
     const hit=ray.intersectObject(actor.root,true).find(h=>h.object.isMesh);
     if(!hit || hit.distance>=best) return;
@@ -31,6 +31,11 @@ export function performancePose(b,m) {
   m.bank=(-p.vx*Math.cos(angle)+p.vz*Math.sin(angle))/25;
   m.pitch=clamp(Math.atan2(enemy.y+enemy.size*11-p.y-5,Math.hypot(enemy.x-p.x,enemy.z-p.z)),-.51,.51);
   m.dive=m.throwing=0;
+  if(b.dash) {
+    const lean=Math.sin(Math.PI*b.dash.age/DASH);
+    m.bank=(b.dash.side||.5)*lean*1.6;
+    m.fly=lean*1.4;
+  }
   m.hurt=b.flash*3;
   m.grip=1;
   m.wind=m.charge=b.charge;
@@ -42,6 +47,10 @@ export function performancePose(b,m) {
     m.grip=t<1.57?1:smooth(t,3.32,3.98);
     m.lift=smooth(t,2.87,4.2);
     m.fly=m.bank=m.pitch=0;
+  } else if(a?.kind==="ultimate") {
+    m.wind=m.lift=smooth(a.age,0,.45)*(1-smooth(a.age,.65,1.12));
+    m.charge=m.wind*1.5;
+    m.throwing=smooth(a.age,.55,.84)*(1-smooth(a.age,.88,1.2));
   } else if(a?.kind==="bolt") {
     m.wind=lerp(a.power,1,smooth(a.age,0,.125))*(1-smooth(a.age,.13,WIND));
     m.throwing=smooth(a.age,.13,WIND+.095)*(1-smooth(a.age,WIND+.12,WIND+.49));
@@ -69,7 +78,7 @@ export function createDirector(camera,heightAt) {
     const final=!!b.last;
     const goal=Math.atan2(enemy.x-p.x,enemy.z-p.z);
     const difference=goal-yaw;
-    if(!dt || reduced || final) yaw=goal;
+    if(!dt || reduced || final || b.crossing) yaw=goal;
     else yaw+=Math.atan2(Math.sin(difference),Math.cos(difference))*(1-Math.exp(-10*dt));
     forward.set(Math.sin(yaw),0,Math.cos(yaw));
     side.crossVectors(forward,up);
@@ -79,7 +88,10 @@ export function createDirector(camera,heightAt) {
     const dive=b.attack?.kind==="dive"?Math.sin(Math.PI*b.attack.age/DIVE):0;
     const narrow=clamp(1/camera.aspect-1,0,1.5);
     const back=21+9*narrow+8*dive;
-    const lateral=Math.min(9.5,7.8*camera.aspect+1.2);
+    // Increase shoulder separation when the hero would cover the exposed
+    // chest at close range. Ease back on long portrait sight lines.
+    const close=1-smooth(distance,17,48);
+    const lateral=lerp(Math.min(9.5,13*camera.aspect+1.5),16.4,close);
     // Clamp the elevation on both the chase boom and the optical axis.
     const pitch=clamp(Math.atan2(boss.y-subject.y,distance),-.8,.52);
     eye.copy(subject).addScaledVector(forward,-back).addScaledVector(side,lateral);
@@ -88,6 +100,8 @@ export function createDirector(camera,heightAt) {
     const tracking=Math.cos(difference);
     focus.copy(subject).addScaledVector(forward,distance).addScaledVector(side,-distance*.054*Math.min(camera.aspect,1));
     focus.y=boss.y+1.15-4.1*narrow;
+    focus.addScaledVector(side,-close*2.6);
+    if(b.falling) focus.y-=enemy.size*5*smooth(b.falling.fall,.14,.69);
     eye.y=Math.min(eye.y,focus.y+(distance+back)*1.31);
     if(tracking<0 && !final) focus.y=subject.y+1;
     let fov=52+narrow*9+dive*9;
@@ -101,14 +115,20 @@ export function createDirector(camera,heightAt) {
         focus.set(p.x-.6,p.y+2.9,p.z);
         fov=46+narrow*13;
       } else {
-        // Reverse to the army, then descend to the playable composition.
+        // Reverse to the sentinel, then descend to the playable composition.
         const wide=1-smooth(t,3.21,REVEAL);
-        shot.set(7,49,56+narrow*40);
-        look.set(8,22,-16);
+        shot.set(-24,16,19+narrow*28);
+        look.copy(boss);
         eye.lerp(shot,wide);
         focus.lerp(look,wide);
       }
     }
+    if(b.crossing && !reduced) {
+      const u=1-smooth(CROSSING-b.crossing,.54,CROSSING);
+      eye.lerp(shot.set(-19,14,16+18*narrow),u);
+      focus.lerp(boss,u);
+    }
+    if(!reduced && b.dash) fov+=5*Math.sin(Math.PI*b.dash.age/DASH);
     if(final) {
       const t=b.finish;
       if(t<1.57 || t>=3.31) {

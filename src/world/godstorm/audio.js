@@ -63,7 +63,22 @@ export function stormAudio(music) {
       return enabled;
     },
     get audible(){return !muted();},
-    cue(id) {
+    cue(id,kind) {
+      if(id==="dash" || id==="perfect") voice(4600,140,.32,.58,0,true);
+      if(id==="perfect") [660,990,1320].forEach((hz,i)=>voice(hz,hz*1.06,.69,.28,.061*i));
+      if(id==="arrive") [440,554,659,880].forEach((hz,i)=>voice(hz,hz,.62,.26,.106*i));
+      if(id==="ultimate") { voice(99,590,.86,.41);voice(190,5800,.83,.52,0,true); }
+      if(id==="cast") {
+        if(kind==="ice" || kind==="blizzard") voice(2110,460,.87,.34);
+        else voice(kind==="quake"?69:173,31,.94,.61);
+        voice(2300,160,.86,.48,0,true);
+      }
+      if(id==="guard" || id==="armor") voice(315,93,.25,.29);
+      if(id==="rupture") {
+        if(kind==="Rime") [991,1470,2010,2600].forEach((hz,i)=>voice(hz,hz*.87,.77,.24,.063*i));
+        else voice(kind==="Atlas"?73:138,22,1.14,.72);
+        voice(kind==="Cinder"?3600:890,80,1.31,.85,.03,true);
+      }
       if(id==="release") { voice(1100,7600,.23,.47,0,true);voice(870,140,.31,.29); }
       if(id==="charged") { voice(440,880,.35,.3);voice(660,1320,.4,.23,.05); }
       if(id==="dive") { voice(95,1600,.72,.68,0,true);voice(170,54,.71,.32); }

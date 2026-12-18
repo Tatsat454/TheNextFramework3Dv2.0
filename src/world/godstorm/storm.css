@@ -35,9 +35,6 @@
 .gs-hearts { display:flex; gap:4px; margin-top:7px; transform:skewX(-22deg); }
 .gs-hearts i { width:41px; height:7px; background:#ffd474; border:1px solid #fff6cf; box-shadow:0 0 10px #ffb93966; }
 .gs-hearts .lost { background:#170e2c; border-color:#ffffff33; box-shadow:none; }
-.gs-count { position:absolute; left:50%; transform:translateX(-50%); display:grid; text-align:center; gap:2px; text-shadow:0 2px 10px #070524; }
-.gs-count strong { font:700 25px Georgia,serif; }
-.gs-count span { color:var(--gold); font-size:10px; letter-spacing:.17em; }
 #godstorm footer { bottom:max(env(safe-area-inset-bottom),19px); }
 .gs-help { text-shadow:0 1px 8px #050519,0 2px 3px #010023; font-size:13px; flex:1; }
 .gs-help:last-child { text-align:right; }
@@ -53,25 +50,6 @@
   letter-spacing:.025em;
 }
 #godstorm .gs-buttons button:active { transform:translateY(2px); }
-#godstorm .gs-targets button {
-  position:relative;
-  padding:6px 11px 8px;
-  min-width:103px;
-  min-height:35px;
-
-  font-size:11px;
-  letter-spacing:.145em;
-  text-transform:uppercase;
-  color:#fff;
-  border-radius:5px;
-  border-color:#f8eaff55;
-  background:#101027dc;
-}
-#godstorm .gs-targets button.aimed { border-color:var(--gold); box-shadow:0 0 19px #f8bf5b69; }
-.gs-targets button.aimed::after { content:""; position:absolute; top:calc(100% + 4px); left:calc(50% - 6px); border:6px solid transparent; border-top:8px solid var(--gold); }
-.gs-targets span,.gs-targets i { display:block; height:5px; }
-.gs-targets span { margin-top:5px; background:#ffffff26; }
-.gs-targets i { background:var(--tint); transform-origin:left; }
 .gs-warning {
   position:absolute;
   left:50%;
@@ -99,7 +77,7 @@
 #godstorm .gs-intro small,#godstorm .gs-curtain small { letter-spacing:.28em; font-size:11px; }
 .gs-intro p,.gs-curtain p { margin:0; color:#fff5df; font-size:15px; line-height:1.55; }
 #godstorm.gs-reveal .gs-intro { display:flex; flex-direction:column; justify-content:flex-end; padding-bottom:6vh; text-shadow:0 3px 12px #03021a,0 1px 18px #03021a; background:linear-gradient(transparent 59%,#0c0c2bde); }
-#godstorm.gs-reveal :is(.gs-count,footer,.gs-targets,.gs-warning),#godstorm.gs-finished :is(.gs-targets,footer) { display:none; }
+#godstorm.gs-reveal :is(footer,.gs-warning),#godstorm.gs-finished footer { display:none; }
 .gs-curtain { z-index:3; background:#07071e91; display:grid; place-items:center; }
 .gs-curtain section { width:min(510px,91vw); padding:35px 20px; border:var(--edge); border-radius:20px; background:linear-gradient(150deg,#242343f5,#0c0b24fa); box-shadow:0 14px 62px #050217a8; }
 #godstorm .gs-curtain h2 { font-size:clamp(27px,4vw,42px); letter-spacing:0; }
@@ -116,11 +94,8 @@
   #godstorm .gs-actions [data-key="sound"] { position:absolute; top:52px; right:0; font-size:11px; min-height:32px; }
   .gs-identity b { font-size:13px; }
   .gs-hearts i { width:26px; }
-  .gs-count strong { font-size:20px; }
-  .gs-count span { font-size:8px; }
   .gs-actions { gap:5px; }
   #godstorm .gs-actions button { min-width:38px; padding:6px 10px; }
-  #godstorm .gs-targets button { min-width:76px; padding:5px; font-size:10px; }
   #godstorm .gs-intro { padding-bottom:16vh!important; }
   #godstorm .gs-buttons button { min-width:57px; }
 
@@ -130,11 +105,9 @@
   #godstorm footer { bottom:7px; }
   .gs-warning { bottom:63px; font-size:12px; padding:5px 10px; }
   #godstorm .gs-intro h2 { font-size:35px; }
-  #godstorm .gs-targets button { min-height:28px; padding:4px 8px; }
   .gs-curtain section { padding:16px; }
 }
 
-.gs-targets { position:absolute; top:76px; left:50%; transform:translateX(-50%); display:flex; gap:8px; }
 .gs-playing { cursor:none; }
 .gs-sight {
   display:none; pointer-events:none; position:absolute; transform:translate(-50%,-50%);
@@ -171,10 +144,47 @@
   .gs-warning { bottom:120px; font-size:12px; padding:7px 11px; }
 }
 @media(max-width:650px) {
-  .gs-targets { top:100px; gap:5px; }
   #godstorm .gs-intro button { right:12px; }
 }
 @media(max-height:500px) {
-  .gs-targets { top:56px; }
   .gs-warning { bottom:12px; }
 }
+.gs-warning { pointer-events:none; max-width:96vw; white-space:normal; width:max-content; }
+.gs-warning.exposed { color:#fff4cc; background:#3f2a14e8; border-color:#ffcc58; }
+.gs-boss {
+  position:absolute; left:50%; top:0; transform:translateX(-50%); width:min(34vw,420px);
+  display:grid; text-align:center; text-shadow:0 2px 4px #11102c,0 0 12px #090321;
+  pointer-events:none;
+}
+.gs-boss small { color:#ffefce; text-transform:uppercase; font-size:10px; letter-spacing:.24em; }
+.gs-boss strong { font:700 28px Georgia,serif; margin:2px 0 6px; }
+.gs-life { background:#151631dc; padding:3px 5px; transform:skewX(-26deg); box-shadow:0 0 0 1px #fff7cc9f,0 4px 12px #15092888; }
+.gs-life i { display:block; height:7px; background:linear-gradient(to top,var(--element),#fff5da); transform-origin:left; }
+.gs-warp { position:absolute; pointer-events:none; inset:0; z-index:2; background:radial-gradient(ellipse,#fffdf0,#fff1ca 25%,var(--element) 115%); opacity:0; }
+.gs-perfect .gs-warning { border-color:#ffefb8; color:#fff3b1; background:#29204c; }
+#godstorm [data-key="ult"] { color:#112033; background:linear-gradient(#fff,#92efff); box-shadow:0 0 20px #65ebff98; }
+#godstorm [data-key="ult"]:disabled { background:#141337c9; color:#c3d8ed; box-shadow:none; }
+@media(prefers-reduced-motion:no-preference) {
+  .gs-life i { transition:transform .24s ease-out; }
+  .gs-perfect { box-shadow:inset 0 0 93px 12px #81faff99; }
+}
+@media(max-width:1000px),(pointer:coarse) {
+  #godstorm [data-key="ult"] { grid-column:span 2; font-size:11px; padding:4px; }
+  #godstorm footer .gs-buttons button { min-width:0; }
+  #godstorm:has([data-key="ult"]:not([hidden])) .gs-warning { bottom:166px; }
+}
+@media(max-width:650px) {
+  .gs-boss { width:40vw; }
+  .gs-boss small { font-size:8px; letter-spacing:.08em; }
+  .gs-boss strong { font-size:21px; }
+  .gs-life i { height:5px; }
+  .gs-intro p { padding:0 18px; }
+  #godstorm.gs-reveal .gs-intro h2 { font-size:clamp(22px,7vw,32px); }
+}
+@media(max-height:500px) {
+  #godstorm:has([data-key="ult"]:not([hidden])) .gs-warning { bottom:10px; max-width:45vw; }
+  #godstorm.gs-reveal .gs-intro p { max-width:70vw; align-self:center; }
+}
+
+.gs-sight.recovering { border-style:dashed; }
+.gs-sight.dashing { border:2px solid #8cf6ff; box-shadow:0 0 17px #4df3ff; }

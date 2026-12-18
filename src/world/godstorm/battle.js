@@ -1,10 +1,12 @@
+import { danger, OPEN, telegraph } from "./patterns.js";
 export const TITANS = [
-  { name:"Cinder", x:-21, z:-16, size:1.03, color:"#ff7951", max:7 },
-  { name:"Atlas",  x:8, z:-42, size:1.46, color:"#ffbf50", max:11 },
-  { name:"Rime",   x:36, z:-14, size:1.08, color:"#54edff", max:7 },
+  { name:"Cinder", realm:"The Ember Caldera", x:0, z:-23, size:1.45, color:"#ff8951", max:10 },
+  { name:"Atlas", realm:"The Gilded Heights", x:0, z:-23, size:1.58, color:"#ffcb59", max:11 },
+  { name:"Rime", realm:"The Aurora Shelf", x:0, z:-23, size:1.48, color:"#66f2ff", max:9 },
 ];
+export const ORDER=[1,2,0], CROSSING=2.6, DASH=.31, PERFECT=.22, ULT_HIT=.84;
 export const GATE = {x:8,y:34,z:-3};
-export const REVEAL=5.6, FINALE=5.15, SMITE=2.08, FLIGHT=2.05;
+export const REVEAL=5.6, FINALE=5.15, SMITE=2.08, FALL=1.95;
 export const CHARGE=.96, WIND=.24, DIVE=1.26, CONTACT=.69, REST=3.8;
 export const inCloud = p => Math.hypot((p.x-GATE.x)/13,(p.y-GATE.y)/8.5,(p.z-GATE.z)/11.5) <= 1;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -17,47 +19,95 @@ export function createBattle(heightAt,event=()=>{}) {
   const player={};
   const b={player,titans};
   function reset(reveal=true) {
-    Object.assign(player,{x:-3,y:23,z:19,hp:3,charged:false,vx:0,vy:0,vz:0});
-    for(const t of titans) Object.assign(t,{hp:t.max,hit:0,fall:0});
-    Object.assign(b,{phase:reveal?"reveal":"fight",elapsed:0,reveal:reveal?0:REVEAL,started:false,selected:1,
-      incoming:null,nextShot:2.65,turn:0,flash:0,finish:0,combo:0,charge:0,attack:null,diveWait:0,last:null});
+    Object.assign(player,{x:0,y:23,z:22,hp:3,charged:false,vx:0,vy:0,vz:0});
+    for(const t of titans) Object.assign(t,{hp:t.max,hit:0,fall:0,turn:0,open:0,rebound:null});
+    Object.assign(b,{phase:reveal?"reveal":"fight",elapsed:0,reveal:reveal?0:REVEAL,started:false,selected:ORDER[0],
+      round:0,crossing:0,dash:null,dashWait:0,slow:0,perfects:0,ultReady:false,
+      incoming:null,followUp:false,nextShot:1.1,falling:null,flash:0,finish:0,combo:0,charge:0,attack:null,diveWait:0,last:null});
   }
-  function select(i) {
-    if(titans[i]?.hp && !b.attack && b.phase==="fight") b.selected=i;
+  function arrive() {
+    b.round++;
+    b.selected=ORDER[b.round];
+    Object.assign(player,{x:0,y:23,z:22,vx:0,vy:0,vz:0,charged:false});
+    Object.assign(b,{dash:null,dashWait:0,slow:0,diveWait:0,charge:0,attack:null,
+      falling:null,crossing:CROSSING,ultReady:true,nextShot:b.elapsed+1.12});
+    event("arrive",titans[b.selected]);
   }
-  function cycle() {
-    for(let j=1;j<=titans.length;j++) {
-      const i=(b.selected+j)%titans.length;
-      if(titans[i].hp) { b.selected=i; return; }
+  function dash(input) {
+    const t=titans[b.selected],s=b.incoming;
+    const angle=Math.atan2(t.x-player.x,t.z-player.z);
+    let side=+!!input.right-+!!input.left,front=+!!input.forward-+!!input.backward;
+    let rise=+!!input.up-+!!input.down;
+    if(!side && !front && !rise) {
+      if(s?.shape==="plane" || s?.shape==="fan") rise=s.y>31?-1:1;
+      else side=input.dash<0?-1:1;
     }
+    const scale=17/Math.hypot(side,front,rise);
+    const perfect=!!s && s.duration-s.age<=PERFECT && danger(s,player);
+    b.dash={age:0,side,perfect,dx:(front*Math.sin(angle)-side*Math.cos(angle))*scale,
+      dz:(front*Math.cos(angle)+side*Math.sin(angle))*scale,dy:rise*scale};
+    b.dashWait=1.08;
+    if(perfect) {
+      b.slow=.29;
+      b.perfects++;
+    }
+    event(perfect?"perfect":"dash",player);
+  }
+  function moveDash(dt) {
+    const d=b.dash,prev=d.age;
+    d.age=Math.min(DASH,d.age+dt);
+    const step=ease(d.age/DASH)-ease(prev/DASH);
+    player.x+=d.dx*step;
+    player.z+=d.dz*step;
+    player.y+=d.dy*step;
+    player.vx=player.vy=player.vz=0;
+    constrain();
+    if(d.age>=DASH) b.dash=null;
+  }
+  function ultimate() {
+    b.ultReady=false;
+    b.charge=0;
+    b.attack={kind:"ultimate",target:titans[b.selected],age:0,exposed:true};
+    event("ultimate",b.attack.target);
   }
   function hit(target,damage,point) {
-    if(!target) {event("miss",point);return;}
+    if(!target || target!==titans[b.selected]) {event("miss",point);return;}
+    const a=b.attack;
+    if(!a.exposed) {event("guard",target,0,point);return;}
+    if(a.kind==="bolt" && !a.core) {event("armor",target,0,point);return;}
+    target.open=0;
+    player.charged=false;
+    b.nextShot=b.elapsed+1.02;
     target.hp=Math.max(0,target.hp-damage);
     target.hit=.25;
     event("strike",target,damage,point);
     if(target.hp) return;
+    b.incoming=null;
+    b.followUp=false;
+    b.charge=0;
+    b.dash=null;
+    b.slow=0;
     if(titans.every(t=>!t.hp)) {
       Object.assign(b,{phase:"finale",last:target,attack:null,incoming:null,finish:0});
       event("finale",target);
     } else {
+      b.falling=target;
+      b.selected=titans.indexOf(target);
       event("break",target);
-      if(b.selected===titans.indexOf(target)) cycle();
     }
   }
   function launch(aim) {
     if(b.phase!=="fight" || b.attack || !aim) return;
-    const power=b.charge;
-    b.attack={kind:"bolt",age:0,power,...aim,damage:(power>=1?3:1)+(aim.core?1:0)+(player.charged?1:0),
+    const power=aim.power??b.charge;
+    b.attack={kind:"bolt",age:0,...aim,power,exposed:aim.exposed??(aim.target?.open>0),damage:(power>=1?3:1)+(aim.core?1:0)+(player.charged?1:0),
       travel:clamp(distance(player,aim.point)/125,.24,.61)};
     b.charge=0;
-    player.charged=false;
   }
   function dive() {
     const target=titans[b.selected];
     const dx=player.x-target.x,dz=player.z-target.z;
     const ratio=(target.size*4.7+4)/Math.hypot(dx,dz);
-    b.attack={kind:"dive",age:0,target,origin:{...player},
+    b.attack={kind:"dive",age:0,target,exposed:target.open>0,origin:{...player},
       end:{x:target.x+dx*ratio,y:target.y+target.size*11-3,z:target.z+dz*ratio}};
     b.diveWait=REST;
     b.charge=0;
@@ -68,6 +118,14 @@ export function createBattle(heightAt,event=()=>{}) {
     const a=b.attack;
     const prev=a.age;
     a.age+=dt;
+    if(a.kind==="ultimate") {
+      if(prev<ULT_HIT && a.age>=ULT_HIT) {
+        if(b.round>=2) player.hp=Math.min(3,player.hp+1);
+        hit(a.target,6);
+      }
+      if(a.age>=1.23) b.attack=null;
+      return;
+    }
     if(a.kind==="bolt") {
       if(prev<WIND && a.age>=WIND) event("release",a);
       if(!a.landed && a.age>=WIND+a.travel) {
@@ -83,8 +141,7 @@ export function createBattle(heightAt,event=()=>{}) {
     for(const k of ["x","y","z"]) player[k]=mix(a.origin[k],a.end[k],approach);
     player.y+=Math.sin(Math.PI*u)*(down?9:4);
     if(prev<CONTACT && !down) {
-      hit(a.target,4+(player.charged?1:0));
-      player.charged=false;
+      hit(a.target,3);
     }
     if(a.age>=DIVE) b.attack=null;
   }
@@ -97,14 +154,20 @@ export function createBattle(heightAt,event=()=>{}) {
     player.vx=mix(player.vx,(x*forward-z*side)*speed,blend);
     player.vz=mix(player.vz,(z*forward+x*side)*speed,blend);
     player.vy=mix(player.vy,(+!!input.up-+!!input.down)*18,blend);
-    player.x=clamp(player.x+player.vx*dt,-58,68);
-    player.z=clamp(player.z+player.vz*dt,-76,41);
-    for(const t of titans) {
-      if(!t.hp) continue;
+    player.x+=player.vx*dt;
+    player.z+=player.vz*dt;
+    player.y+=player.vy*dt;
+    constrain();
+  }
+  function constrain() {
+    player.x=clamp(player.x,-58,68);
+    player.z=clamp(player.z,-76,41);
+    const t=titans[b.selected];
+    if(t.hp) {
       const dx=player.x-t.x,dz=player.z-t.z,r=Math.hypot(dx,dz),min=t.size*7+7;
-      if(r<min) { player.x=t.x+dx*min/r;player.z=t.z+dz*min/r; }
+      if(r<min) { player.x=t.x+(r?dx/r:1)*min;player.z=t.z+(r?dz/r:0)*min; }
     }
-    player.y=clamp(player.y+player.vy*dt,Math.max(13,heightAt(player.x,player.z)+5),49);
+    player.y=clamp(player.y,Math.max(13,heightAt(player.x,player.z)+5),49);
   }
   function tick(dt,input={}) {
     if(b.phase==="reveal") {
@@ -112,7 +175,13 @@ export function createBattle(heightAt,event=()=>{}) {
       if(b.reveal>=REVEAL || input.skip) { b.reveal=REVEAL;b.phase="fight";event("fight"); }
       return;
     }
+    if(b.crossing>0) {
+      b.crossing=input.skip?0:Math.max(0,b.crossing-dt);
+      if(!b.crossing) event("fight");
+      return;
+    }
     b.flash=Math.max(0,b.flash-dt);
+    b.slow=Math.max(0,b.slow-dt);
     if(b.phase==="finale") {
       const prev=b.finish;
       b.finish=input.skip?FINALE:b.finish+dt;
@@ -121,7 +190,16 @@ export function createBattle(heightAt,event=()=>{}) {
     }
     for(const t of titans) {
       t.hit=Math.max(0,t.hit-dt);
-      if(!t.hp && (t!==b.last || b.finish>=SMITE)) t.fall=input.skip?1:Math.min(1,t.fall+dt*.82);
+      if(!t.hp && (t!==b.last || b.finish>=SMITE)) {
+        const prev=t.fall;
+        t.fall=input.skip?1:Math.min(1,t.fall+dt/FALL);
+        const burst=t.name==="Atlas"?.59:t.name==="Rime"?.45:.39;
+        if(prev<burst && t.fall>=burst && !input.skip) event("rupture",t);
+      }
+    }
+    for(const t of titans) if(t.rebound) {
+      t.rebound.age+=dt;
+      if(t.rebound.age>=.47) t.rebound=null;
     }
     if(b.phase!=="fight") { if(b.phase==="defeat") b.finish+=dt;return; }
     if(!b.started) {
@@ -130,9 +208,24 @@ export function createBattle(heightAt,event=()=>{}) {
     }
     b.elapsed+=dt;
     b.diveWait=Math.max(0,b.diveWait-dt);
-    if(b.attack?.kind!=="dive") fly(dt,input);
+    if(b.falling) {
+      // Finish a dive's rebound before handing control back. Hold the lock on
+      // the falling Titan so the player sees the entire collapse.
+      if(b.attack) advanceAttack(dt);
+      if(b.falling.fall>=1) arrive();
+      return;
+    }
+    for(const t of titans) if(t.open>0) {
+      t.open=Math.max(0,t.open-dt);
+      if(!t.open) player.charged=false;
+    }
+    b.dashWait=Math.max(0,b.dashWait-dt);
+    if(input.dash && !b.dashWait && (!b.attack || b.attack.kind==="bolt")) dash(input);
+    if(b.dash) moveDash(dt);
+    else if(!b.attack || b.attack.kind==="bolt") fly(dt,input);
     if(!b.attack) {
-      if(input.dive && !b.diveWait) dive();
+      if(input.ultimate && b.ultReady && !b.dash && titans[b.selected].open>0) ultimate();
+      else if(input.dive && !b.diveWait && !b.dash) dive();
       else if(input.aim) launch(input.aim);
       else if(input.fire) {
         const prev=b.charge;
@@ -141,30 +234,39 @@ export function createBattle(heightAt,event=()=>{}) {
       } else b.charge=0;
     }
     if(b.attack) advanceAttack(dt);
-    if(b.phase!=="fight") return;
-    if(!b.incoming && b.elapsed>=b.nextShot) {
-      let index;
-      do { index=[0,2,1][b.turn++%3]; } while(!titans[index].hp);
-      b.incoming={from:titans[index],x:player.x,y:player.y,z:player.z,age:0};
+    if(b.phase!=="fight" || b.falling) return;
+    if(!b.incoming && b.elapsed>=b.nextShot && !b.attack?.exposed) {
+      b.incoming=telegraph(titans[b.selected],player,b.followUp);
+      b.followUp=false;
       event("warn",b.incoming);
     }
     const shot=b.incoming;
     if(!shot) return;
+    const prev=shot.age;
     shot.age+=dt;
-    if(shot.age<FLIGHT) return;
-    if(distance(player,shot)<5.2) {
+    if(prev<shot.tell && shot.age>=shot.tell) event("cast",shot);
+    if(shot.age<shot.duration) return;
+    b.incoming=null;
+    b.nextShot=b.elapsed+1;
+    if(shot.kind==="rush") shot.from.rebound={shot,age:0};
+    if(!(b.dash?.perfect) && danger(shot,player)) {
       player.hp--;
       b.flash=.34;
       event("hit",shot);
       if(!player.hp) { b.phase="defeat"; b.attack=null;b.charge=0;event("defeat"); }
+    } else if(shot.from.hp<=shot.from.max/2 && !shot.chain) {
+      // Let the dodge finish before marking the second target. Otherwise a
+      // perfect dash can already be clear of the follow-up when its tell starts.
+      b.followUp=true;
+      b.nextShot=b.elapsed+.4;
     } else {
+      shot.from.open=OPEN;
       player.charged=true;
       b.combo++;
+      b.nextShot=b.elapsed+OPEN+.22;
       event("dodge",shot);
     }
-    b.incoming=null;
-    b.nextShot=b.elapsed+(titans.filter(t=>t.hp).length===1 ? .35 : .72);
   }
   reset();
-  return Object.assign(b,{reset,tick,select,cycle:()=>{if(!b.attack && b.phase==="fight") cycle();}});
+  return Object.assign(b,{reset,tick});
 }

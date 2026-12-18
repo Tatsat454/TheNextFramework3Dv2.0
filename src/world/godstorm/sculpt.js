@@ -10,7 +10,7 @@ const skin="#d5976b", sun="#f1b887", bronze="#b67250", ink="#241f38";
 export function carvedMaterial() {
   return new T.ShaderMaterial({
     side:T.DoubleSide,
-    uniforms:{flare:{value:0}},
+    uniforms:{flare:{value:0},fracture:{value:0},element:{value:new T.Color()}},
     vertexShader:`
       attribute vec4 pigment;
       varying vec4 p;
@@ -24,7 +24,8 @@ export function carvedMaterial() {
     fragmentShader:`
       varying vec4 p;
       varying vec3 pos;
-      uniform float flare;
+      uniform float flare,fracture;
+      uniform vec3 element;
       void main(){
         vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
         vec3 eye=normalize(cameraPosition-pos);
@@ -36,6 +37,10 @@ export function carvedMaterial() {
         vec3 rgb=p.rgb*light+vec3(.18,.23,.39)*edge*.5;
         if(p.a>.5) rgb+=.65*pow(max(0.,dot(reflect(-eye,n),sun)),9.)*vec3(1.,.8,.47);
         if(p.a>1.5) rgb=p.rgb*1.65;
+        if(fracture>0.){
+          float seam=abs(sin(pos.y*1.43+pos.x*.76+sin(pos.z*1.9)+.67*sin(pos.x*3.)));
+          rgb=mix(rgb,element,fracture*.68)+element*fracture*3.*(1.-smoothstep(.01,.13,seam));
+        }
         gl_FragColor=vec4(rgb+flare*vec3(.8,.56,.26),1.);
         #include <colorspace_fragment>
       }`,
@@ -285,19 +290,81 @@ export function makeTitan(parent,definition,index) {
   const core=new T.Object3D();
   core.position.set(0,3.7,3.98);
   torso.root.add(core);
-  halo(torso.root,0,3.72,4.25,9,color,.9);
+  // Two sliding breastplates make vulnerability readable without the prompt.
+  const plates=[-1,1].map(side=>{
+    const plate=sculpt(torso.root,mat,"Core armor");
+    plate.gem([0,0,0],[1.38,2.42,.64],rock,0,side*.09,0);
+    plate.gem([0,0,.24],[1.09,1.92,.57],stone,1,side*.09,0);
+    plate.limb([side*.11,-1.21,.74],[side*.3,.1,.76],.09,.13,color,2,5);
+    plate.limb([side*.3,.1,.76],[side*.04,1.17,.7],.13,.055,color,2,5);
+    return plate.finish();
+  });
+  const glow=halo(torso.root,0,3.72,4.65,9,color,.9);
   torso.finish();
   base.finish();
-  return {root, core, pose(t,actor,windup,player) {
-    if(player) root.rotation.y=Math.atan2(player.x-x,player.z-z);
-    root.visible=actor.fall<1;
-    root.position.y=y-actor.fall**2*20*size;
-    torso.root.rotation.x=actor.fall*.98-actor.hit*1.29-.19*windup+.052*Math.sin(t*1.9+index);
-    torso.root.rotation.y=.11*Math.sin(t*1.46+index)+.38*windup-.47*actor.hit;
-    torso.root.rotation.z=.1*Math.sin(t+index)*windup+.2*actor.fall;
-    torso.root.position.y=7.35+.22*Math.sin(t*2.3+index);
-    mat.uniforms.flare.value=Math.pow(actor.hit*4,2)*.54;
-    arms.forEach((a,i)=>{a.rotation.x=-.15-Math.sin(t*1.7+i)*.058-windup*(i===index%2?1.98:.55);});
+  const fist=new T.Object3D();
+  fist.position.set(1.84,-7.55,3.63);
+  arms[1].add(fist);
+  mat.uniforms.element.value.set(color);
+  const smooth=T.MathUtils.smoothstep;
+  return {root,core,fist,pose(t,actor,shot,player,entrance=0) {
+    const f=actor.fall,alive=actor.hp>0;
+
+    root.visible=f<1;
+    const attack=shot?.from===actor?shot:null;
+    const u=attack?attack.age/attack.tell:0;
+    if(player && alive) {
+      const face=attack||player;
+      root.rotation.y=Math.atan2(face.x-x,face.z-z);
+    }
+    const dash=attack?.kind==="rush"?smooth(attack.age,attack.tell,attack.duration):0;
+    const retreat=actor.rebound;
+    const path=dash?attack:retreat?.shot;
+    const rush=dash || (retreat?1-smooth(retreat.age,0,.47):0);
+    const reach=path?Math.max(0,path.range-9)*rush:0;
+    root.position.x=x+(path?.dx||0)*reach;
+    root.position.z=z+(path?.dz||0)*reach;
+    const slam=attack?.kind==="quake" || attack?.shape==="column";
+    const scoop=attack?.kind==="boulder"?smooth(u,0,.3)*(1-smooth(u,.32,.8)):0;
+    const wind=smooth(u,index===1&&!slam?.29:0,.83)*(1-smooth(u,.84,1.08));
+    const cast=smooth(u,.83,1.1)*(1-smooth(u,1.12,1.64));
+    const dazed=smooth(actor.open,0,.32)*(1-smooth(actor.open,3.42,3.7));
+    const recoil=actor.hit*1.2;
+    const breathe=alive?Math.sin(t*1.9+index):0;
+    const kneel=index===1?smooth(f,.09,.43):0;
+    const crash=index===1?smooth(f,.36,.63):0;
+    const rupture=index===0?smooth(f,.39,.83):0;
+    const shatter=index===2?smooth(f,.45,.68):0;
+    const collapse=Math.max(rupture,shatter,smooth(f,.68,1));
+    const lock=index===2?smooth(f,0,.35):0;
+    root.scale.setScalar(size*(1-.99*collapse));
+    root.position.y=y-size*(crash*.9+collapse*2+entrance*.94);
+    if(path) root.position.y+=rush*(path.y-y-size*11)+Math.sin(rush*Math.PI)*6;
+    base.root.scale.y=1-.51*kneel;
+    torso.root.position.y=7.35+.22*breathe-3.55*kneel-2.65*scoop-1.18*dazed-1.43*crash;
+    torso.root.rotation.set(.055*breathe-recoil+.54*scoop-.39*wind+(slam?.8:.34)*cast+
+      -.27*entrance+.43*rush+.18*dazed+.34*kneel+1.03*crash-.42*lock-.72*rupture,
+      .075*breathe-.42*wind+.41*cast+.28*scoop-.3*recoil,.14*scoop-.17*wind+.13*cast+.21*crash);
+    mat.uniforms.flare.value=Math.pow(actor.hit*4,2)*.42+.08*wind;
+    mat.uniforms.fracture.value=Math.min(1,(index===1?.46:1)*smooth(f,0,.39)+wind*.23+cast*.16);
+    const spread=alive?smooth(actor.open,0,.2)*(1-smooth(actor.open,3.46,3.7)):1;
+    plates.forEach((plate,i)=>{
+      const side=i?1:-1,split=spread;
+      plate.position.set(side*(.88+split*2.36),3.72-.53*split,4.08-.9*split);
+      plate.rotation.set(0,side*split*.72,side*split*-.57);
+    });
+    glow.material.opacity=actor.open?.95:.09;
+    glow.scale.setScalar(actor.open?13+Math.sin(t*8):6);
+    glow.visible=f<.39;
+    arms.forEach((arm,i)=>{
+      const side=i?1:-1;
+      const raising=index===1&&!slam&&!i?.28:1;
+      arm.rotation.set(-.15-.06*breathe-2.18*wind*raising+(slam?.3:-.97)*cast*raising+
+        .31*scoop-.62*dazed-.77*lock-.92*kneel-.41*crash-1.39*rush-1.48*entrance,
+        -side*(.25*wind+.38*cast)+side*.25*dazed,
+        side*(.11+.3*wind+.69*dazed+lock*.84+1.58*rupture+.25*crash+.54*entrance));
+      arm.position.set(side*(4.8+rupture*16+shatter*20),4.46+rupture*9-shatter*6,rupture*7+shatter*4);
+    });
   }};
 }
 

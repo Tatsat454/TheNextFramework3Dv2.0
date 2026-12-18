@@ -63,19 +63,6 @@ export function stormEffects(parent,weapon) {
   const fork=lightning(parent,"#998fff",.117);
   const sky=lightning(parent,"#9887ff",.221);
   const flash=halo(parent,0,0,0,15,"#ffae37",.9);
-  const rock=new T.Group();
-  parent.add(rock);
-  const ember=new T.Mesh(new T.DodecahedronGeometry(1.13),new T.MeshBasicMaterial({color:"#ff8940"}));
-  rock.add(ember);
-  const crust=new T.Mesh(new T.IcosahedronGeometry(1.29,0),new T.MeshBasicMaterial({wireframe:true,color:"#fff5be"}));
-  rock.add(crust);
-  halo(rock,0,0,0,8,"#ff451b",.94);
-  const target=new T.Mesh(new T.RingGeometry(4.93,5.17,64),new T.MeshBasicMaterial({
-    color:"#ff775b",side:T.DoubleSide, transparent:true, opacity:.93, depthWrite:false,
-  }));
-  target.rotation.x=-Math.PI/2;
-  const timer=target.clone();
-  parent.add(target,timer);
   const rng=mulberry32(7127);
   const shards=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial(),96);
   shards.frustumCulled=false;
@@ -83,36 +70,53 @@ export function stormEffects(parent,weapon) {
   const scratch=new T.Object3D();
   const fragments=Array.from({length:96},()=>({p:new T.Vector3(),v:new T.Vector3(),life:0}));
   let idx=0;
-  function burst(p,color,n=22) {
+  function burst(p,color,n=22,element="") {
     for(let i=0;i<n;i++) {
       const j=idx++%fragments.length, f=fragments[j];
       f.p.copy(p);
       f.life=.33+rng()*.86;
       f.size=.17+rng()*(n>33?1.32:.42);
       f.v.set((rng()-.5)*24,rng()*17,(rng()-.5)*22);
-      shards.setColorAt(j,new T.Color(i%3?color:white));
+      f.stretch=1;
+      let tint=i%3?color:white;
+      if(element==="Cinder") {
+        f.v.y+=9+rng()*17;
+        f.stretch=2.1;
+        tint=i%3?"#ff632c":"#ffdf69";
+      } else if(element==="Atlas") {
+        f.size*=1.7;
+        f.v.y*=.42;
+        tint=i%4?"#86768f":color;
+      } else if(element==="Rime") {
+        f.stretch=3.8;
+        f.v.multiplyScalar(1.7);
+        f.size*=.61;
+      }
+      shards.setColorAt(j,new T.Color(tint));
     }
     shards.instanceColor.needsUpdate=true;
   }
-  const data=[];
-  for(let i=0;i<625;i++){
-    const x=(rng()-.5)*169,y=rng()*100,z=rng()*127-80;
-    data.push(x,y,z,x+.23,y+1.46,z);
-  }
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute("position",new T.Float32BufferAttribute(data,3));
-  const rain=new T.LineSegments(geometry,new T.LineBasicMaterial({color:"#c4d6ff",transparent:true,opacity:.21,depthWrite:false}));
-  parent.add(rain);
+  // Streaks follow the actual displacement, including altitude and boundary clamps.
+  const wake=new T.Group(),tail=new T.Vector3(),directionWake=new T.Vector3();
+  const streaks=Array.from({length:6},(_,i)=>{
+    const mesh=new T.Mesh(new T.CylinderGeometry(.035,.18,1,5),new T.MeshBasicMaterial({
+      transparent:true,opacity:.8,blending:T.AdditiveBlending,depthWrite:false,color:i%2?"#fff8ce":"#83edff"
+    }));
+    wake.add(mesh);
+    return mesh;
+  });
+  parent.add(wake);
+  let lastDash=null;
   const end=new T.Vector3(), origin=new T.Vector3(), forkStart=new T.Vector3();
   const strike=new T.Vector3();
   let boltTime=0, serial=0, power=1;
   return {
-    rock,target,timer,burst,
+    burst,
     reset(){
       boltTime=0;
       missile.visible=ring.visible=false;
       fragments.forEach(f=>f.life=0);
-      beam.root.visible=fork.root.visible=sky.root.visible=rock.visible=target.visible=timer.visible=flash.visible=false;
+      beam.root.visible=fork.root.visible=sky.root.visible=flash.visible=false;
     },
     cast(p,force=1) {
       strike.copy(p);
@@ -142,10 +146,24 @@ export function stormEffects(parent,weapon) {
       missile.scale.setScalar(1.43+charge*.84);
       burst(hand,"#fff195",8);
     },
-    update(dt,t,progress,reduced,clear){
-      rain.visible=!reduced && clear<1;
-      rain.material.opacity=.21*(1-clear);
-      rain.position.y=-((t*26)%40);
+    update(dt,t,progress,reduced,clear,dash,player){
+      wake.visible=!!dash && !reduced;
+      if(wake.visible) {
+        if(dash!==lastDash) tail.copy(player);
+        origin.copy(player);
+        directionWake.subVectors(tail,origin);
+        const length=directionWake.length();
+        if(length>.001) wake.quaternion.setFromUnitVectors(axis,directionWake.normalize());
+        wake.position.lerpVectors(origin,tail,.5);
+        wake.position.y+=2;
+        streaks.forEach((m,i)=>{
+          const theta=i*Math.PI/3;
+          m.position.set(Math.sin(theta)*2.43,0,Math.cos(theta)*2.43);
+          m.scale.y=length*(.72+.24*(i%2));
+          m.material.opacity=(dash.perfect?1:.73)*Math.min(1,(.31-dash.age)*12);
+        });
+      }
+      lastDash=dash;
       boltTime-=dt;
       const seed=serial*477+(reduced?0:Math.floor(t*18));
       missile.visible=beam.root.visible=progress>=0 && progress<1;
@@ -181,6 +199,7 @@ export function stormEffects(parent,weapon) {
         scratch.position.copy(f.p);
         scratch.rotation.set(t*3+j,t*4,0);
         scratch.scale.setScalar(f.size*Math.min(Math.max(f.life*3,0),1));
+        scratch.scale.y*=f.stretch;
         scratch.updateMatrix();
         // Keep stable indices for the independently colored shards.
         shards.setMatrixAt(j,scratch.matrix);
