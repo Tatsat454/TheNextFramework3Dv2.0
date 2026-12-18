@@ -25,7 +25,7 @@ export const AREAS = [
   {
     id: "market",
     name: "Market Row",
-    tagline: "Press E or click the prompt box to enter the Console Arcade",
+    tagline: "Tokyo after dark · Press E to enter the arcade",
     x: 112,
     z: -32,
     radius: 26,

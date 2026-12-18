@@ -1,77 +1,16 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
-import { getFont } from "./letters.js";
 import { createGlows } from "./props.js";
 import { createHumanExplorer } from "./human.js";
-import { createArcadeGameOverlay } from "./minigames.js";
-import { createEmissiveMaterial, createSolidMaterial, createStylizedMaterial, flatten, shared } from "./shading.js";
+import { bestScore, createArcadeGameOverlay } from "./minigames.js";
+import { createEmissiveMaterial, createSolidMaterial, createStylizedMaterial } from "./shading.js";
 
-const ARCADE_MACHINE_DEFS = [
-  {
-    id: "astro",
-    label: "ASTRO BLASTER",
-    gameTitle: "ASTRO BLASTER",
-    name: "Classic Retro Space Shooter",
-    bio: "Defend against waves of alien invaders! Move with Left/Right or A/D, fire lasers with Space. High scores saved!",
-    url: "https://github.com/Tatsat454",
-    color: "#4fc3f7",
-    x: -5.1,
-    z: 10.2,
-    floorY: 0.65,
-  },
-  {
-    id: "brick",
-    label: "BRICK SMASH",
-    gameTitle: "BRICK SMASH",
-    name: "Classic Retro Breakout",
-    bio: "Smash through 5 rows of colorful candy bricks! Control the paddle with Left/Right or A/D, launch with Space.",
-    url: "https://github.com/Tatsat454",
-    color: "#ffd23f",
-    x: -1.7,
-    z: 11.0,
-    floorY: 0.65,
-  },
-  {
-    id: "racer",
-    label: "TURBO DRIFT",
-    gameTitle: "TURBO DRIFT",
-    name: "Classic 80s Highway Racer",
-    bio: "Dodge highway traffic and grab gold coins! Steer with Left/Right or A/D, hit Up or Space for Turbo Nitro!",
-    url: "https://github.com/Tatsat454",
-    color: "#ff5b4a",
-    x: 1.7,
-    z: 11.0,
-    floorY: 0.65,
-  },
-  {
-    id: "hopper",
-    label: "PIXEL HOPPER",
-    gameTitle: "PIXEL HOPPER",
-    name: "Classic Endless Jumper Runner",
-    bio: "Hop over spike traps and leap for floating gems! Tap Space or Up to jump, tap again to Double Jump!",
-    url: "https://github.com/Tatsat454",
-    color: "#7c6cf0",
-    x: 5.1,
-    z: 10.2,
-    floorY: 0.65,
-  },
-];
-
-let cachedArcadeAssets = null;
+import { createArcadeHall } from "./arcade/hall.js";
+import { CABINETS, SPAWN, COLLIDERS, BOUNDS, EXIT, nearExit, cabinetAt } from "./arcade/layout.js";
 
 export async function loadArcadeTemplate() {
-  if (cachedArcadeAssets) return cachedArcadeAssets;
-  const loader = new GLTFLoader();
-  const [extGltf, intGltf] = await Promise.all([
-    loader.loadAsync("/PS5_Arcade_Building.glb"),
-    loader.loadAsync("/arcade-interior.glb"),
-  ]);
-  cachedArcadeAssets = {
-    exterior: extGltf.scene,
-    interior: intGltf.scene,
-  };
-  return cachedArcadeAssets;
+  const gltf = await new GLTFLoader().loadAsync("/PS5_Arcade_Building.glb");
+  return { exterior:gltf.scene };
 }
 
 function createGoldMaterial() {
@@ -88,78 +27,6 @@ function createGoldMaterial() {
       outColor = stylize(uColor, normal, vWorldPosition, 0.0, shadowMask) + vec3(1.0, 0.85, 0.45) * spec + uColor * uNight * 0.18;
     `,
   });
-}
-
-function createGpuOculusBeam(radiusTop = 2.8, radiusBottom = 4.2, height = 11.2, yPos = 5.6, zPos = 2.2) {
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uColor: { value: new THREE.Color("#68e8ff") },
-      uNight: shared.uNight,
-      uTime: shared.uTime,
-    },
-    vertexShader: /* glsl */ `
-      varying float vHeight;
-      varying float vFacing;
-      void main() {
-        vHeight = uv.y;
-        vec3 viewNormal = normalize(normalMatrix * normal);
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        vFacing = abs(dot(viewNormal, normalize(-mvPosition.xyz)));
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor;
-      uniform float uNight;
-      uniform float uTime;
-      varying float vHeight;
-      varying float vFacing;
-      void main() {
-        float verticalFade = smoothstep(0.0, 0.18, vHeight) * pow(vHeight, 0.65);
-        float shimmer = 0.9 + 0.1 * sin(uTime * 2.0 + vHeight * 10.0);
-        float alpha = verticalFade * pow(vFacing, 1.3) * shimmer * 0.18;
-        gl_FragColor = vec4(uColor * alpha, 1.0);
-      }
-    `,
-  });
-  const geometry = new THREE.CylinderGeometry(radiusTop, radiusBottom, height, 32, 1, true);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(0, yPos, zPos);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
-  return mesh;
-}
-
-function createPortalRing(colorHex, radius = 1.15) {
-  const group = new THREE.Group();
-  const ringMat = createEmissiveMaterial(colorHex);
-  const torus = new THREE.Mesh(flatten(new THREE.TorusGeometry(radius, 0.075, 10, 28)), ringMat);
-  torus.rotation.x = Math.PI / 2;
-  torus.position.y = 0.07;
-  group.add(torus);
-  return { group, torus };
-}
-
-function make3DLabel(text, colorHex) {
-  const font = getFont();
-  if (!font) return new THREE.Group();
-  const geo = new TextGeometry(text, {
-    font,
-    size: 0.34,
-    depth: 0.08,
-    curveSegments: 3,
-    bevelEnabled: true,
-    bevelThickness: 0.02,
-    bevelSize: 0.015,
-    bevelSegments: 2,
-  });
-  geo.computeBoundingBox();
-  geo.center();
-  return new THREE.Mesh(flatten(geo), createEmissiveMaterial(colorHex));
 }
 
 export function createMarketArcade(area, _heightAt, colliders, assets, onStateChange) {
@@ -263,79 +130,12 @@ export function createMarketArcade(area, _heightAt, colliders, assets, onStateCh
     }
   }
 
-  // Neon confetti / aisle runners / medallion sit only ~1mm above the carpet in the GLB — lift them clear.
-  const liftFloorOverlays = (root) => {
-    root.traverse((child) => {
-      if (!child.isMesh) return;
-      const name = child.name || "";
-      const isGlow = /Glow_|Coolant_/.test(name);
-      const isMedallionHost = /Cab_Black/.test(name);
-      if (!isGlow && !isMedallionHost) return;
-      const pos = child.geometry.attributes.position;
-      let changed = false;
-      for (let i = 0; i < pos.count; i++) {
-        const y = pos.getY(i);
-        if (y <= -0.03 || y >= 0.05) continue;
-        if (isMedallionHost) {
-          const x = pos.getX(i);
-          const z = pos.getZ(i);
-          // Central CPU medallion disk only (not wall bottoms).
-          if (Math.hypot(x, z + 2.2) > 3.0 && Math.hypot(x, z - 2.2) > 3.0) continue;
-        }
-        pos.setY(i, Math.max(y, 0) + 0.05);
-        changed = true;
-      }
-      if (!changed) return;
-      pos.needsUpdate = true;
-      child.geometry.computeBoundingBox();
-      child.geometry.computeBoundingSphere();
-    });
-  };
-
-  // PS5 aisle pillars were authored at blender x=±8.2 — strip them from the merged interior meshes.
-  const PILLAR_ZS = [11.5, 6.0, 0.5, 5.0, 10.5];
-  const nearArcadePillar = (x, z) => {
-    if (Math.abs(Math.abs(x) - 8.2) > 1.55) return false;
-    return PILLAR_ZS.some((pz) => Math.abs(Math.abs(z) - pz) < 1.7);
-  };
-  const removeArcadePillars = (root) => {
-    root.traverse((child) => {
-      if (!child.isMesh) return;
-      if (!/PS5_White|Cab_Black|Glow_Cyan|Glow_Pink/.test(child.name || "")) return;
-      const flat = child.geometry.index ? flatten(child.geometry.clone()) : child.geometry;
-      const fPos = flat.attributes.position;
-      const out = [];
-      for (let i = 0; i < fPos.count; i += 3) {
-        const ax = fPos.getX(i);
-        const ay = fPos.getY(i);
-        const az = fPos.getZ(i);
-        const bx = fPos.getX(i + 1);
-        const by = fPos.getY(i + 1);
-        const bz = fPos.getZ(i + 1);
-        const cx = fPos.getX(i + 2);
-        const cy = fPos.getY(i + 2);
-        const cz = fPos.getZ(i + 2);
-        if (nearArcadePillar((ax + bx + cx) / 3, (az + bz + cz) / 3)) continue;
-        out.push(ax, ay, az, bx, by, bz, cx, cy, cz);
-      }
-      if (out.length === fPos.count * 3) {
-        child.geometry = flat;
-        return;
-      }
-      const cleaned = new THREE.BufferGeometry();
-      cleaned.setAttribute("position", new THREE.Float32BufferAttribute(out, 3));
-      cleaned.computeVertexNormals();
-      child.geometry = cleaned;
-    });
-  };
-
-  const styleModel = (root, { isInterior = false } = {}) => {
+  const styleModel = (root) => {
     root.traverse((child) => {
       if (!child.isMesh) return;
       // Keep authored normals on the exterior PS5 shells — recomputing after flatten
       // was flipping faces so one wall looked deleted from the plaza approach.
-      if (isInterior) child.geometry = flatten(child.geometry.clone());
-      else if (child.geometry.index) child.geometry = child.geometry.toNonIndexed();
+      if (child.geometry.index) child.geometry = child.geometry.toNonIndexed();
       const check = `${child.name} ${child.material?.name || ""}`;
       const isGlass = /Glass|glazing|Smoked/i.test(check);
       if (isGlass) {
@@ -347,21 +147,17 @@ export function createMarketArcade(area, _heightAt, colliders, assets, onStateCh
         return;
       }
       child.material = resolveMaterial(child.name, child.material?.name);
-      if (!isInterior && child.material) {
+      if (child.material) {
         child.material.side = THREE.DoubleSide;
       }
       const isEmissive =
         /Glow_|Torch_Flames|Coolant_|Screen|Ion blue neon|Arcade magenta|Ice blue signage|Token gold/i.test(
           check
         );
-      child.castShadow = !isInterior && !isEmissive;
+      child.castShadow = !isEmissive;
       child.receiveShadow = !isEmissive;
       child.frustumCulled = false;
     });
-    if (isInterior) {
-      removeArcadePillars(root);
-      liftFloorOverlays(root);
-    }
   };
 
   // ============================================================================
@@ -431,397 +227,191 @@ export function createMarketArcade(area, _heightAt, colliders, assets, onStateCh
     addExtCollider(lx, 3.7, 1.05);
   }
 
-  // ============================================================================
-  // B. SEPARATE INDOOR PS5 / CUSTOM GAMING PC ARCADE HALL + HUMAN EXPLORER
-  // ============================================================================
-  const hallRoot = new THREE.Group();
-  hallRoot.rotation.y = Math.PI;
-  dungeonGroup.add(hallRoot);
-
-  if (assets?.interior) {
-    const intModel = assets.interior.clone(true);
-    styleModel(intModel, { isInterior: true });
-    hallRoot.add(intModel);
-  }
-
-  // Volumetric Cyan/Gold GPU Oculus Beam streaming down onto the CPU Socket Medallion (Z = -2.2)
-  dungeonGroup.add(createGpuOculusBeam(2.8, 4.2, 11.2, 5.6, -2.2));
-
-  // Decorative 3D Labels for Claw Machines & Air Hockey Wing
-  const clawLabel = make3DLabel("CLAW MACHINES", "#ff6b9d");
-  clawLabel.scale.setScalar(0.58);
-  clawLabel.position.set(-4.6, 4.9, -3.35);
-  clawLabel.rotation.y = Math.PI * 0.5;
-  dungeonGroup.add(clawLabel);
-
-  const hockeyLabel = make3DLabel("AIR HOCKEY", "#24e8ff");
-  hockeyLabel.scale.setScalar(0.58);
-  hockeyLabel.position.set(4.4, 3.6, -3.3);
-  hockeyLabel.rotation.y = -Math.PI * 0.5;
-  dungeonGroup.add(hockeyLabel);
-
-  // Human Explorer inside the Console Arcade Hall
-  const human = createHumanExplorer();
+const human = createHumanExplorer();
   dungeonGroup.add(human.group);
-
-  const interactiveMachines = [];
-  const clickableMeshes = [];
-  const dungeonGlows = [];
-  const dungeonColliders = [];
-
-  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-  const hitGeo = new THREE.BoxGeometry(2.1, 4.2, 2.2);
-
-  for (const def of ARCADE_MACHINE_DEFS) {
-    const holder = new THREE.Group();
-    holder.position.set(def.x, def.floorY, def.z);
-    dungeonGroup.add(holder);
-
-    const hitMesh = new THREE.Mesh(hitGeo, hitMat);
-    hitMesh.position.set(0, 2.1, 0);
-    hitMesh.userData.machineId = def.id;
-    holder.add(hitMesh);
-    clickableMeshes.push(hitMesh);
-
-    const titleMesh = make3DLabel(def.label, def.color);
-    titleMesh.scale.setScalar(0.62);
-    titleMesh.position.set(0, 5.2, 0);
-    holder.add(titleMesh);
-
-    const aura = createPortalRing(def.color, 1.05);
-    aura.group.position.set(0, 0.02, -1.55);
-    holder.add(aura.group);
-
-    dungeonGlows.push(new THREE.Vector3(def.x, def.floorY + 2.8, def.z - 0.6));
-    dungeonColliders.push({ x: def.x, z: def.z, radius: 1.25 });
-
-    interactiveMachines.push({
-      ...def,
-      holder,
-      titleMesh,
-      aura: aura.torus,
-      interactZ: def.z - 1.4,
-      near: false,
-      fired: false,
+  const overlay = createArcadeGameOverlay();
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const canvas = document.querySelector("#view");
+  const hud = document.createElement("div");
+  hud.className = "row-hud";
+  hud.innerHTML = `
+    <div class="row-controls">
+      <button class="row-action" type="button"><kbd>E</kbd><span>Choose a game</span></button>
+      <p><span>WASD to walk</span> · Drag to look · Tap a cabinet to play</p>
+    </div>
+    <dialog class="row-picker" aria-label="Choose a game">
+      <header><strong>Choose a game</strong><button aria-label="Close game list" type="button">×</button></header>
+      <p>PERSONAL BESTS</p>
+      ${CABINETS.map(def=>`<button type="button" data-game="${def.id}" style="--accent:${def.color}">
+        ${def.label}<span></span></button>`).join("")}
+    </dialog>`;
+  document.querySelector("#hud").appendChild(hud);
+  const action = hud.querySelector(".row-action");
+  const picker = hud.querySelector("dialog");
+  const choices = [...picker.querySelectorAll("[data-game]")];
+  const closePicker = () => { if (picker.open) picker.close(); };
+  const updateScores = () => {
+    choices.forEach(button=>{
+      button.querySelector("span").textContent = String(bestScore(button.dataset.game)).padStart(5,"0");
     });
-  }
-
-  // Claw machines + air hockey (PS5 aisle pillars removed).
-  dungeonColliders.push(
-    { x: -4.6, z: -5.5, radius: 1.35 },
-    { x: -4.6, z: -1.2, radius: 1.35 },
-    { x: 4.4, z: -4.4, radius: 1.35 },
-    { x: 4.4, z: -2.2, radius: 1.35 }
-  );
-
-  // Solid wall shell colliders (hall is ~28x32; leave the south door gap open for the exit).
-  const WALL = 13.35;
-  const WALL_Z = 15.35;
-  const wallStep = 1.7;
-  for (let z = -WALL_Z; z <= WALL_Z; z += wallStep) {
-    dungeonColliders.push({ x: -WALL, z, radius: 0.95 }, { x: WALL, z, radius: 0.95 });
-  }
-  for (let x = -WALL + wallStep; x <= WALL - wallStep; x += wallStep) {
-    dungeonColliders.push({ x, z: WALL_Z, radius: 0.95 });
-    // South entrance wall — keep a door gap around x≈0 for the exit portal
-    if (Math.abs(x) > 2.4) dungeonColliders.push({ x, z: -WALL_Z, radius: 0.95 });
-  }
-  const dungeonBounds = { minX: -12.9, maxX: 12.9, minZ: -15.0, maxZ: 14.9 };
-  // Physical Three.js Lights inside the Arcade Hall (Warm, bright Bruno-Simon toy lighting)
-  const dungeonAmbient = new THREE.AmbientLight("#fff8ed", 1.8);
-  dungeonGroup.add(dungeonAmbient);
-
-  const dungeonKey = new THREE.DirectionalLight("#fff4db", 1.2);
-  dungeonKey.position.set(4, 12, -4);
-  dungeonGroup.add(dungeonKey);
-
-  // Soft subtle accents over each machine
-  const spotM1 = new THREE.PointLight("#4fc3f7", 0.8, 8);
-  spotM1.position.set(-5.1, 4.2, 10.2);
-  dungeonGroup.add(spotM1);
-
-  const spotM2 = new THREE.PointLight("#ffd23f", 0.8, 8);
-  spotM2.position.set(-1.7, 4.2, 11.0);
-  dungeonGroup.add(spotM2);
-
-  const spotM3 = new THREE.PointLight("#ff5b4a", 0.8, 8);
-  spotM3.position.set(1.7, 4.2, 11.0);
-  dungeonGroup.add(spotM3);
-
-  const spotM4 = new THREE.PointLight("#7c6cf0", 0.8, 8);
-  spotM4.position.set(5.1, 4.2, 10.2);
-  dungeonGroup.add(spotM4);
-
-  // Distinct Color-Separated Soft Glow Billboards using the defined palette
-  const cyanGlows = [
-    new THREE.Vector3(-5.1, 3.4, 10.2), // Astro Blaster
-    new THREE.Vector3(4.4, 2.4, -3.3),  // Air Hockey
-    new THREE.Vector3(-7.5, 4.5, -11.5),
-    new THREE.Vector3(-7.5, 4.5, -0.5),
-    new THREE.Vector3(-7.5, 4.5, 10.5),
-  ];
-  dungeonGroup.add(createGlows(cyanGlows, { color: "#4fc3f7", size: 140, day: 0.85 }));
-
-  const pinkGlows = [
-    new THREE.Vector3(1.7, 3.4, 11.0),  // Turbo Drift
-    new THREE.Vector3(-4.6, 3.4, -5.5), // Claw 1
-    new THREE.Vector3(-4.6, 3.4, -1.2), // Claw 2
-    new THREE.Vector3(7.5, 4.5, -6.0),
-    new THREE.Vector3(7.5, 4.5, 5.0),
-  ];
-  dungeonGroup.add(createGlows(pinkGlows, { color: "#ff6b9d", size: 140, day: 0.85 }));
-
-  const goldGlows = [
-    new THREE.Vector3(-1.7, 3.4, 11.0), // Brick Smash
-    new THREE.Vector3(0.0, 1.2, -2.2),  // Central Medallion
-    new THREE.Vector3(0.0, 2.5, -14.0), // Exit Portal
-  ];
-  dungeonGroup.add(createGlows(goldGlows, { color: "#ffd23f", size: 140, day: 0.85 }));
-
-  const purpleGlows = [
-    new THREE.Vector3(5.1, 3.4, 10.2),  // Pixel Hopper
-  ];
-  dungeonGroup.add(createGlows(purpleGlows, { color: "#7c6cf0", size: 140, day: 0.85 }));
-
-  // Floor height: raised North Stage only (visual slab is ~14.2 wide). Using full-width
-  // height here made invisible staircases on the left/right flanks outside the podium.
-  const STAGE_HALF_W = 7.05;
-  const dungeonSurfaceAt = (x, z) => {
-    if (z >= 6.2 && Math.abs(x) <= STAGE_HALF_W) {
-      const t = THREE.MathUtils.clamp((z - 6.2) / 1.8, 0, 1);
-      return t * 0.65;
-    }
-    return 0.0;
+    hall.refreshRecords();
   };
 
-  // Block walking into the raised stage sides from the flat side aisles
-  for (let z = 6.4; z <= 14.8; z += 1.15) {
-    dungeonColliders.push(
-      { x: -STAGE_HALF_W, z, radius: 0.55 },
-      { x: STAGE_HALF_W, z, radius: 0.55 }
-    );
-  }
-
-  // ============================================================================
-  // C. STATE & INTERACTIONS
-  // ============================================================================
-  let inDungeon = false;
-  let nearExteriorCircle = false;
-  let opened = null;
-  let prompt = null;
-  let activeCamera = null;
-  let cameraOverride = null;
-  let activePlayingMachine = null;
-
-  const gameOverlay = createArcadeGameOverlay();
-
-  const playMachineGame = (machine) => {
-    activePlayingMachine = machine;
-    cameraOverride = {
-      position: new THREE.Vector3(machine.x, machine.floorY + 3.02, machine.z - 1.28),
-      lookAt: new THREE.Vector3(machine.x, machine.floorY + 3.02, machine.z - 0.46),
-      speed: 6.5,
-    };
-    gameOverlay.open(machine, () => {
-      cameraOverride = null;
-      activePlayingMachine = null;
-    });
+  let inDungeon = false, nearExterior = false, time = 0;
+  let hall, selected, activeCamera, press;
+  const REVEAL = 2.8;
+  const skip = () => { time = Math.max(time, REVEAL); };
+  const controller = {
+    get playing() { return overlay.isOpen() || picker.open; },
+    setVisibility(camera) {
+      activeCamera = camera;
+      hall.setVisibility(camera,human.position);
+    },
   };
+  const select = def => {
+    if (selected === def) return;
+    selected = def;
+    action.style.setProperty("--accent",def?.color ?? "#68e8ff");
+    action.querySelector("span").textContent =
+      def===EXIT ? "Return to island" : def ? "Play "+def.label : "Choose a game";
+  };
+  const play = def => {
+    if (!inDungeon || !def || overlay.isOpen()) return;
+    closePicker();
+    skip();
+    overlay.open(def,updateScores);
+  };
+  choices.forEach((button,i)=>button.addEventListener("click",()=>play(CABINETS[i])));
+  picker.querySelector("header button").addEventListener("click",closePicker);
+  picker.addEventListener("click",e=>{
+    if (e.target !== picker) return;
+    const r=picker.getBoundingClientRect();
+    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) closePicker();
+  });
 
-  const enterDungeon = () => {
-    if (inDungeon) return;
+  const enter = () => {
+    // Avoid building a second world or allocating a reflection buffer on island-only visits.
+    hall ??= createArcadeHall(dungeonGroup);
     inDungeon = true;
-    nearExteriorCircle = false;
-    prompt = null;
-    human.spawn(0, 0, -7.5, 0);
+    nearExterior = false;
+    time = reduceMotion.matches ? REVEAL : 0;
+    human.spawn(SPAWN.x,0,SPAWN.z,0);
+    select(null);
+    updateScores();
     onStateChange?.({
-      inDungeon: true,
-      indoorMode: 2,
-      dungeonGroup,
-      human,
-      title: "Market Row Arcade",
-      subtitle: "Step inside the Retro Arcade Hall!",
-      toastEyebrow: "Retro Island Arcade · Human Form",
-      toastColor: "#ff5b4a",
-      toastTagline:
-        "WASD walk · Shift sprint · Space jump · Esc to leave. Approach a cabinet and press E or Click to play!",
+      inDungeon:true, indoorMode:2, dungeonGroup, human, arcade:controller,
+      title:"Market Row Arcade", subtitle:"Tokyo after dark",
     });
   };
-
-  const exitDungeon = () => {
+  const exitHall = () => {
     if (!inDungeon) return;
-    if (gameOverlay.isOpen()) {
-      gameOverlay.close();
-    }
-    cameraOverride = null;
-    activePlayingMachine = null;
+    closePicker();
+    overlay.close();
     inDungeon = false;
-    prompt = null;
-    const outPos = toExteriorWorld(0, 0, 13.5);
-    const outHeading = Math.atan2(sinY, cosY);
+    activeCamera = press = null;
+    const out = toExteriorWorld(0,0,13.5);
     onStateChange?.({
-      inDungeon: false,
-      dungeonGroup,
-      returnPose: { x: outPos.x, z: outPos.z, heading: outHeading },
+      inDungeon:false, dungeonGroup,
+      returnPose:{x:out.x,z:out.z,heading:Math.atan2(sinY,cosY)},
     });
   };
+  const interact = () => {
+    if (!inDungeon) {
+      if (!nearExterior) return false;
+      enter();
+    } else if (!controller.playing) {
+      skip();
+      if (selected===EXIT) exitHall();
+      else if (selected) play(selected);
+      else {
+        picker.showModal();
+        choices[0].focus();
+      }
+    }
+    return true;
+  };
+  action.addEventListener("click",interact);
+  window.addEventListener("keydown",event=>{
+    if (!inDungeon || overlay.isOpen()) return;
+    if (picker.open) {
+      event.stopImmediatePropagation();
+      if (event.code === "Escape") {
+        event.preventDefault();
+        closePicker();
+      }
+      if (event.code === "ArrowDown" || event.code === "ArrowUp") {
+        event.preventDefault();
+        const i=choices.indexOf(document.activeElement);
+        choices[(i+(event.code === "ArrowUp"?-1:1)+choices.length)%choices.length].focus();
+      }
+    } else if (event.code === "Escape" && !event.repeat && !document.querySelector("#menu.is-open")) {
+      event.preventDefault();
+      exitHall();
+    }
+  },true);
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  window.addEventListener("pointerdown", (event) => {
-    if (!inDungeon || !activeCamera || event.button !== 0) return;
-    if (event.target?.closest?.("#hud, #intro, #toast, #menu, #dialogue, #dungeon-loader, #arcade-game")) return;
-    pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
-    pointer.y = -(event.clientY / window.innerHeight) * 2 + 1;
-    raycaster.setFromCamera(pointer, activeCamera);
-    const hits = raycaster.intersectObjects(clickableMeshes, false);
-    if (hits.length > 0) {
-      const machineId = hits[0].object.userData.machineId;
-      const machine = interactiveMachines.find((m) => m.id === machineId);
-      if (machine) {
-        machine.fired = true;
-        playMachineGame(machine);
-      }
+  function pick(event) {
+    if (!activeCamera) return null;
+    const rect = canvas.getBoundingClientRect();
+    pointer.set(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height);
+    raycaster.setFromCamera(pointer,activeCamera);
+    const hit = raycaster.intersectObjects(hall.targets.filter(m=>m.parent.visible),false)[0];
+    return hit?.object.userData.cabinet;
+  }
+  canvas.addEventListener("pointerdown",event=>{
+    if (!inDungeon || controller.playing || event.button!==0) return;
+    press = {id:event.pointerId, x:event.clientX, y:event.clientY, def:pick(event)};
+  });
+  const moved = event => Math.hypot(event.clientX-press.x,event.clientY-press.y)>7;
+  canvas.addEventListener("pointermove",event=>{
+    if (press?.id === event.pointerId && moved(event)) {
+      press = null;
+      skip();
     }
   });
-
-  window.addEventListener("keydown", (event) => {
-    if (inDungeon && event.code === "Escape") {
-      if (gameOverlay.isOpen()) {
-        gameOverlay.close();
-        return;
-      }
-      exitDungeon();
-    }
+  canvas.addEventListener("pointercancel",()=>{press=null;});
+  canvas.addEventListener("pointerup",event=>{
+    if (press?.id !== event.pointerId) return;
+    const def = moved(event) ? null : press.def;
+    press = null;
+    skip();
+    if (def) play(def);
   });
 
+  const shot = {direct:true, position:new THREE.Vector3(), lookAt:new THREE.Vector3(), handoff:0};
   return {
-    group: exteriorGroup,
-    dungeonGroup,
-    human,
-    isInsideDungeon: () => inDungeon,
-    exitHall: exitDungeon,
-    getCameraOverride() {
-      return inDungeon ? cameraOverride : null;
-    },
-    takeOpened() {
-      const val = opened;
-      opened = null;
-      return val;
-    },
-    socialState() {
-      return prompt;
-    },
-    openPrompt() {
-      if (!inDungeon && nearExteriorCircle) {
-        enterDungeon();
-        return true;
-      }
-      const active = interactiveMachines.find((m) => m.near);
-      if (!active) return false;
-      active.fired = true;
-      prompt = null;
-      playMachineGame(active);
-      return true;
-    },
-    talk() {
-      if (!inDungeon && nearExteriorCircle) {
-        enterDungeon();
-        return true;
-      }
-      if (inDungeon) {
-        const active = interactiveMachines.find((m) => m.near);
-        if (active) {
-          active.fired = true;
-          playMachineGame(active);
-          return true;
-        }
-      }
-      return false;
-    },
+    group:exteriorGroup, dungeonGroup, human,
+    isInsideDungeon:()=>inDungeon,
+    exitHall, openPrompt:interact, talk:interact,
+    takeOpened:()=>null, socialState:()=>null,
     talkState() {
-      if (!inDungeon && nearExteriorCircle) {
-        return {
-          name: "Market Row Arcade",
-          line: "Enter the PS5 & PC Console Arcade Hall",
-          hint: "Click or Press E to Enter",
-          prompt: false,
-        };
-      }
-      if (inDungeon) {
-        const active = interactiveMachines.find((m) => m.near);
-        if (active) {
-          return {
-            name: `${active.name} · ${active.gameTitle || active.label}`,
-            line: `${active.label} Arcade Cabinet`,
-            hint: "Click or Press E to Zoom In & Play Mini-Game",
-            prompt: false,
-          };
-        }
-      }
-      return null;
+      if (inDungeon || !nearExterior) return null;
+      return {name:"Market Row Arcade",line:"Tokyo after dark · Four playable cabinets",hint:"Click or press E to enter"};
     },
-    updateDungeonPlayer(dt, input, cameraHeading) {
-      if (!inDungeon) return;
-      if (gameOverlay.isOpen()) {
-        human.update(
-          dt,
-          { forward: false, backward: false, left: false, right: false, jump: false, sprint: false },
-          cameraHeading,
-          dungeonSurfaceAt,
-          dungeonColliders,
-          dungeonBounds
-        );
-        return;
-      }
-      human.update(dt, input, cameraHeading, dungeonSurfaceAt, dungeonColliders, dungeonBounds);
+    getCameraOverride() {
+      if (!inDungeon || time>=REVEAL || reduceMotion.matches) return null;
+      const t=THREE.MathUtils.smoothstep(time,0,REVEAL);
+      shot.position.set(7.1*(1-t), 4.58-.94*t, -4.3-7.6*t);
+      shot.lookAt.set(.65*(1-t), 4.22-1.57*t, 2.3-5.4*t);
+      shot.handoff=THREE.MathUtils.smoothstep(time,REVEAL*.57,REVEAL);
+      return shot;
     },
-    update(time, _dt = 0.016, carPosition, camera) {
-      activeCamera = camera;
-
+    updateDungeonPlayer(dt,input,heading) {
+      if (!inDungeon || controller.playing || !dungeonGroup.visible) return;
+      if (input.forward || input.backward || input.left || input.right || input.jump) skip();
+      human.update(dt,input,heading,()=>0,COLLIDERS,BOUNDS);
+      select(nearExit(human.position) ? EXIT : cabinetAt(human.position));
+    },
+    update(_elapsed,dt,car) {
       if (!inDungeon) {
-        if (!carPosition) return;
-        const distFromIslandCenter = Math.hypot(carPosition.x - area.x, carPosition.z - area.z);
-        nearExteriorCircle = distFromIslandCenter < area.radius + 3.0;
-        prompt = null;
+        nearExterior = Math.hypot(car.x-area.x,car.z-area.z) < area.radius+3;
         return;
       }
-
-      const p = human.position;
-
-      interactiveMachines.forEach((machine, idx) => {
-        machine.aura.rotation.z = time * 1.6 + idx;
-        const auraScale = machine.near ? 1.18 + Math.sin(time * 6) * 0.06 : 1.0;
-        machine.aura.scale.setScalar(auraScale);
-        if (camera) {
-          machine.titleMesh.lookAt(camera.position);
-        }
-      });
-
-      let nearest = null;
-      let nearestDist = 3.6;
-      for (const machine of interactiveMachines) {
-        const d = Math.hypot(p.x - machine.x, p.z - machine.interactZ);
-        if (d < nearestDist) {
-          nearest = machine;
-          nearestDist = d;
-        }
-      }
-      for (const machine of interactiveMachines) {
-        machine.near = machine === nearest;
-        if (machine !== nearest) machine.fired = false;
-      }
-
-      if (nearest && !nearest.fired) {
-        prompt = {
-          name: nearest.name,
-          bio: nearest.bio,
-          color: nearest.color,
-          url: nearest.url,
-        };
-      } else {
-        prompt = null;
-      }
+      if (!dungeonGroup.visible || controller.playing) return;
+      time += dt;
+      hall.update(time,selected,!reduceMotion.matches,human.position);
     },
   };
 }

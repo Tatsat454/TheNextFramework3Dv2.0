@@ -143,8 +143,9 @@ export function createFollowCamera(camera, domElement) {
     startIntro() {
       state.intro = 0.0001;
     },
-    snap(target) {
+    snap(target, height = 0) {
       focus.copy(target);
+      focus.y += height;
       smoothedFocus.copy(target);
       offset.setFromSphericalCoords(state.radius, state.phi, state.theta);
       camera.position.copy(smoothedFocus).add(offset);
@@ -153,7 +154,7 @@ export function createFollowCamera(camera, domElement) {
       lookAhead.set(velocity.x * (options.indoor ? 0.12 : 0.32), 0, velocity.y * (options.indoor ? 0.12 : 0.32));
       lookAhead.clampLength(0, options.indoor ? 1.8 : 7);
       focus.copy(target).add(lookAhead);
-      focus.y += options.temple ? 2.55 : options.indoor ? 1.55 : options.soar ? 0.4 : 1.2;
+      focus.y += options.temple ? 2.55 : options.arcade ? 2.45 : options.indoor ? 1.55 : options.soar ? 0.4 : 1.2;
       smoothedFocus.x = damp(smoothedFocus.x, focus.x, options.indoor ? 10 : 5, dt);
       smoothedFocus.y = damp(smoothedFocus.y, focus.y, options.indoor ? 8 : 3, dt);
       smoothedFocus.z = damp(smoothedFocus.z, focus.z, options.indoor ? 10 : 5, dt);
@@ -178,6 +179,9 @@ export function createFollowCamera(camera, domElement) {
         if (options.temple) {
           radius = 7.6 + (wheelT - .103) * 4 + walkOut * .55;
           phi = THREE.MathUtils.clamp(phi + .32, .77, 1.66);
+        } else if (options.arcade) {
+          radius = 6.7 + (wheelT-.103)*3.3 + walkOut*.32;
+          phi = THREE.MathUtils.clamp(phi+.36,.79,1.71);
         }
       } else if (options.soar) {
         // UFO: free mouse orbit (pointer-lock or drag)
@@ -222,6 +226,16 @@ export function createFollowCamera(camera, domElement) {
           camera.position.x *= 17.6 / horizontal;
           camera.position.z *= 17.6 / horizontal;
         }
+      } else if (options.arcade) {
+        // Shorten along the orbit ray so the camera never enters the dispensers or the glass.
+        const delta = offset;
+        let fraction = 1;
+        for (const [axis,min,max] of [["x",-11.05,11.05],["z",-12.98,6.38],["y",.95,9.55]]) {
+          const d = delta[axis];
+          if (Math.abs(d) < .001) continue;
+          fraction = Math.min(fraction, ((d>0 ? max : min)-smoothedFocus[axis])/d);
+        }
+        camera.position.copy(smoothedFocus).addScaledVector(offset, Math.max(.05,fraction));
       } else if (options.indoor) {
         camera.position.x = THREE.MathUtils.clamp(camera.position.x, -12.8, 12.8);
         camera.position.z = THREE.MathUtils.clamp(camera.position.z, -14.6, 14.6);

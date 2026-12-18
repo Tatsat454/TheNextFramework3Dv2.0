@@ -1,4 +1,5 @@
 import "./style.css";
+import { arcadeFov } from "./world/arcade/layout.js";
 import * as THREE from "three";
 import { mulberry32 } from "./world/noise.js";
 import { shared } from "./world/shading.js";
@@ -231,6 +232,7 @@ const hud = {
 
 let activeHuman = null;
 let activeTemple = null;
+let activeArcade = null;
 const atlasAction = document.querySelector("#atlas-action");
 const atlasActionLabel = atlasAction.querySelector("span");
 const atlasHint = document.querySelector("#atlas-hint");
@@ -579,15 +581,18 @@ const applyWorldSwitch = (transition) => {
     transition.dungeonGroup.visible = true;
     activeHuman = transition.human;
     activeTemple = transition.temple ?? null;
+    activeArcade = transition.arcade ?? null;
+    document.body.classList.toggle("market-arcade", !!activeArcade);
     document.body.classList.toggle("observatory", !!activeTemple);
-    camera.fov = activeTemple ? 57 : 40;
+    camera.fov = activeTemple ? 57 : activeArcade ? arcadeFov(camera.aspect) : 40;
+    camera.near = activeArcade ? .15 : .5;
     camera.updateProjectionMatrix();
     setExitChipVisible(true);
     follow.setFlyLook(false);
     follow.alignTo(activeHuman.heading);
     follow.enterIndoor();
-    follow.snap(activeHuman.position);
-    follow.update(0, activeHuman.position, activeHuman.heading, activeHuman.velocity, { indoor: true });
+    follow.snap(activeHuman.position, activeArcade ? 2.45 : 0);
+    follow.update(0, activeHuman.position, activeHuman.heading, activeHuman.velocity, { indoor: true, arcade: !!activeArcade });
     hud.toastEyebrow.textContent = transition.toastEyebrow || "Sanctuary Dungeon · Human Form";
     hud.toastName.textContent = transition.title || "Temple of Tribulations";
     hud.toastName.style.color = transition.toastColor || "#ffd23f";
@@ -599,7 +604,7 @@ const applyWorldSwitch = (transition) => {
     delete hud.toast.dataset.url;
     delete hud.toast.dataset.live;
     toastTimer = 5.5;
-    if (activeTemple) {
+    if (activeTemple || activeArcade) {
       hud.toast.classList.remove("is-visible");
       toastTimer = 0;
     }
@@ -608,6 +613,9 @@ const applyWorldSwitch = (transition) => {
     islandRoot.visible = true;
     activeHuman = null;
     activeTemple = null;
+    activeArcade = null;
+    camera.near = .5;
+    document.body.classList.remove("market-arcade");
     mapLinks.hidden = true;
     document.body.classList.remove("observatory", "revealing");
     camera.zoom = 1;
@@ -626,6 +634,7 @@ const applyWorldSwitch = (transition) => {
 
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
+  if (activeArcade) camera.fov = arcadeFov(camera.aspect);
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
@@ -650,7 +659,7 @@ function tick(now) {
   if (started) {
     syncInputFromKeys();
     if (inDungeon) {
-      if (mobile.enabled && activeTemple) {
+      if (mobile.enabled && (activeTemple || (activeArcade && !activeArcade.playing))) {
         mobile.setMode("land");
         mobile.show();
         mobile.applyTo(input);
@@ -705,7 +714,7 @@ function tick(now) {
   }
   if (area !== currentArea && !inDungeon) {
     currentArea = area;
-    if (area && started && !opened && !prompt) {
+    if (area && started && !opened && !prompt && !(area.id === "market" && talk)) {
       hud.toastEyebrow.textContent = "Now arriving";
       hud.toastName.textContent = area.name;
       hud.toastName.style.color = area.color;
@@ -789,8 +798,10 @@ function tick(now) {
     soar: !inDungeon && vehicle.ride?.id === "ufo",
     indoor: inDungeon,
     temple: !!activeTemple,
+    arcade: !!activeArcade,
     override: activeTemple ? activeTemple.camera() : inDungeon ? areas.getCameraOverride?.() : null,
   });
+  activeArcade?.setVisibility(camera);
   if (activeTemple) {
     activeTemple.setVisibility(camera);
     updateAtlas(activeTemple, !!(prompt || opened));
@@ -824,9 +835,10 @@ function tick(now) {
 }
 
 // A shareable entrance to the hall. Default visits still start on the island.
-if (document.documentElement.classList.contains("temple-entry")) {
+const arcadeEntry = document.documentElement.classList.contains("arcade-entry");
+if (arcadeEntry || document.documentElement.classList.contains("temple-entry")) {
   start({silent:true});
-  travel(areas.areas.findIndex(a => a.id === "isle"));
+  travel(areas.areas.findIndex(a => a.id === (arcadeEntry ? "market" : "isle")));
   areas.update(0, 0, vehicle.position);
   areas.openPrompt();
   const arrival = areas.takeTeleport();

@@ -6,6 +6,7 @@
     <title>Tatsat's Resume</title>
     <script>
       if (new URLSearchParams(location.search).has("temple")) document.documentElement.classList.add("temple-entry");
+      else if (new URLSearchParams(location.search).has("arcade")) document.documentElement.classList.add("arcade-entry");
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -95,6 +96,7 @@
                 <li><span>Halls</span><em>Walk with WASD. Shift sprints. Space jumps.</em></li>
                 <li><span><kbd>Esc</kbd></span><em>Leave a sanctuary or arcade and return to the island.</em></li>
                 <li><span>Temple</span><em>Drag to look around. Press E near the orrery to align the planets. Visit all five projects to end the eclipse.</em></li>
+                <li><span>Market Row</span><em>Click a cabinet or press E to choose a game. Esc closes the cabinet first.</em></li>
                 <li><span>Toasts</span><em>Click story / link boxes when they light up to open projects.</em></li>
                 <li><span>Vehicles</span><em>Press V outdoors to hop Kart → UFO (double-tap the stick on mobile).</em></li>
                 <li><span>UFO</span><em>Hover craft: WASD strafe, Space/Shift for altitude, mouse to aim. Feels like a floating ship, not a plane.</em></li>

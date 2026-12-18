@@ -468,12 +468,7 @@ function brickSmash() {
         ctx.fillRect(p.x, p.y, 3, 3);
       }
 
-      if (!started && !dead) {
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 16px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText("PRESS SPACE TO LAUNCH BALL", W / 2, H - 70);
-      }
+
     },
     get score() {
       return score;
@@ -534,7 +529,7 @@ function turboDrift() {
       const boosting = input.action || input.up;
       const targetSpeed = boosting ? 460 : 280;
       speed += (targetSpeed - speed) * 4 * dt;
-      score += Math.floor(speed * dt * 0.2);
+      score += speed * dt * 0.2;
 
       // Steer
       if (input.left) player.x -= 340 * dt;
@@ -629,6 +624,16 @@ function turboDrift() {
       ctx.fillStyle = "#201c38";
       ctx.fillRect(roadLeft, HUD_H, roadWidth, H - HUD_H);
 
+      // Reflective barriers and bay lights slide past at the current road speed.
+      for (const x of [roadLeft-36, roadLeft+roadWidth+18]) {
+        for (let j=-1; j<10; j++) {
+          const y=HUD_H + j*54 + (t*240)%54;
+          ctx.fillStyle = "#5c3166";
+          ctx.fillRect(x,y,18,41);
+          ctx.fillStyle = "#ffae62";
+          ctx.fillRect(x+3,y+5,12,6);
+        }
+      }
       // Road curbs
       ctx.fillStyle = "#ff5b4a";
       ctx.fillRect(roadLeft - 8, HUD_H, 8, H - HUD_H);
@@ -694,7 +699,7 @@ function turboDrift() {
       }
     },
     get score() {
-      return score;
+      return Math.floor(score + 1e-7);
     },
     get dead() {
       return dead;
@@ -746,7 +751,7 @@ function pixelHopper() {
       if (dead) return;
       t += dt;
       scrollX += 280 * dt;
-      score += Math.floor(dt * 15);
+      score += dt * 15;
 
       // Jump
       if (input.tap?.action || input.tap?.up) {
@@ -850,8 +855,43 @@ function pixelHopper() {
       }
     },
     draw(ctx, color) {
-      gridBackground(ctx, color, t);
-
+      // A pixel sunset echoes the skyline beyond the cabinets. Dark silhouettes
+      // leave a quiet band at ground level for the obstacles and gems.
+      const sky = ctx.createLinearGradient(0, HUD_H, 0, H);
+      sky.addColorStop(0,"#131136");
+      sky.addColorStop(.41,"#593685");
+      sky.addColorStop(.68,"#e55693");
+      sky.addColorStop(1,"#191542");
+      ctx.fillStyle=sky;
+      ctx.fillRect(0,0,W,H);
+      for(let i=0;i<55;i++) {
+        ctx.fillStyle=i%2 ? "#9ba8eb" : "#faf3d8";
+        ctx.fillRect((i*373)%W,HUD_H+(i*i*71)%151,2+i%2,2);
+      }
+      for(let y=-69;y<70;y+=5) {
+        const half=Math.floor(Math.sqrt(70*70-y*y));
+        ctx.fillStyle=y<0 ? "#ffd78c" : "#ff966c";
+        ctx.fillRect(455-half,222+y,half*2,y<0?5:3);
+      }
+      for(let layer=0;layer<2;layer++) {
+        const span=layer?64:42;
+        const offset = scrollX*(layer ? .22 : .09);
+        const start=Math.floor(offset/span);
+        for(let i=start;i<=start+W/span+1;i++) {
+          const x=Math.floor(i*span-offset);
+          const y=(layer?288:216) + (i*67+i*i*29)%95;
+          ctx.fillStyle=layer?"#14112f":"#36215b";
+          ctx.fillRect(x,y,span+1,H-y);
+          if (i%4===1) {
+            ctx.fillRect(x+6,y-18,span/2,18);
+            ctx.fillRect(x+9,y-39,3,25);
+          }
+          ctx.fillStyle=layer?"#3e336f":"#995582";
+          for(let row=0;row<4;row++) for(let j=0;j<3;j++) {
+            if ((i*row+j)%3) ctx.fillRect(x+6+j*10,y+10+row*10,6,4);
+          }
+        }
+      }
       // Floor ground
       ctx.fillStyle = "#242045";
       ctx.fillRect(0, H - 28, W, 28);
@@ -860,7 +900,7 @@ function pixelHopper() {
 
       // Obstacles
       for (const ob of obstacles) {
-        ctx.fillStyle = ob.color;
+        ctx.fillStyle = ob.flying ? ob.color : "#f092ff";
         if (ob.flying) {
           // Drone
           rr(ctx, ob.x, ob.y, ob.w, ob.h, 4);
@@ -913,7 +953,7 @@ function pixelHopper() {
       }
     },
     get score() {
-      return score;
+      return Math.floor(score + 1e-7);
     },
     get dead() {
       return dead;
@@ -946,46 +986,64 @@ const KEY_MAP = {
   Enter: "action",
 };
 
-export function createArcadeGameOverlay() {
-  const root = document.createElement("div");
-  root.id = "arcade-game";
-  root.className = "arcade-game";
-  root.setAttribute("aria-hidden", "true");
-  root.innerHTML = `
-    <div class="arcade-game-cabinet">
-      <div class="arcade-game-marquee"><span class="arcade-game-title"></span><span class="arcade-game-sub"></span></div>
-      <div class="arcade-game-bezel">
-        <canvas class="arcade-game-screen" width="${W}" height="${H}"></canvas>
-        <div class="arcade-game-scanlines"></div>
-      </div>
-      <div class="arcade-game-deck">
-        <p class="arcade-game-help"></p>
-        <div class="arcade-game-actions">
-          <button class="arcade-game-close" type="button">Exit Cabinet · Esc</button>
-        </div>
-      </div>
-    </div>`;
-  document.body.appendChild(root);
+export function createCabinetGame(id) {
+  const game = GAMES[id]();
+  game.reset();
+  return game;
+}
 
+export function bestScore(id) {
+  try {
+    return Number(localStorage.getItem("arcade-hi-"+id)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function createArcadeGameOverlay() {
+  const root = document.createElement("dialog");
+  root.id = "arcade-game";
+  root.setAttribute("aria-labelledby", "game-title");
+  root.innerHTML = `
+    <div class="game-head">
+      <strong id="game-title"></strong>
+      <button type="button" id="close-game" aria-label="Exit cabinet">Exit <kbd>Esc</kbd></button>
+    </div>
+    <canvas width="${W}" height="${H}"></canvas>
+    <div class="game-pad">
+      <button data-control="left" type="button" aria-label="Move left">◀</button>
+      <button data-control="right" type="button" aria-label="Move right">▶</button>
+      <button data-control="action" type="button"></button>
+    </div>
+    <p class="game-help"></p>`;
+  document.body.appendChild(root);
   const canvas = root.querySelector("canvas");
   const ctx = canvas.getContext("2d");
-  const titleEl = root.querySelector(".arcade-game-title");
-  const subEl = root.querySelector(".arcade-game-sub");
-  const helpEl = root.querySelector(".arcade-game-help");
-  const closeEl = root.querySelector(".arcade-game-close");
-
-  const held = { left: false, right: false, up: false, down: false, action: false };
+  const titleEl = root.querySelector("#game-title");
+  const helpEl = root.querySelector(".game-help");
+  const closeEl = root.querySelector("#close-game");
+  const actionEl = root.querySelector('[data-control="action"]');
+  const held = new Map();
   const tapped = new Set();
-  let open = false;
-  let game = null;
-  let machine = null;
-  let state = "ready";
-  let best = 0;
-  let raf = 0;
-  let last = 0;
-  let onClose = null;
+  let game, machine, state, best, raf, last, onClose;
+  let accumulated = 0;
 
-  const hiKey = () => `arcade-hi-${machine?.id}`;
+  const press = (key, action) => {
+    held.set(key, action);
+    tapped.add(action);
+  };
+  const clear = () => {
+    held.clear();
+    tapped.clear();
+    accumulated = 0;
+  };
+  const save = () => {
+    if (game.score <= best) return;
+    best = game.score;
+    try {
+      localStorage.setItem("arcade-hi-"+machine.id, String(best));
+    } catch { /* Storage can be disabled in private browsing. */ }
+  };
 
   const drawHud = () => {
     ctx.fillStyle = "#1a1638";
@@ -998,7 +1056,7 @@ export function createArcadeGameOverlay() {
     ctx.fillText(`SCORE ${String(game.score).padStart(5, "0")}`, 16, 28);
     ctx.textAlign = "right";
     ctx.fillStyle = machine.color;
-    ctx.fillText(`HI-SCORE ${String(best).padStart(5, "0")}`, W - 16, 28);
+    ctx.fillText(`HI-SCORE ${String(Math.max(best,game.score)).padStart(5, "0")}`, W - 16, 28);
   };
 
   const drawBanner = (big, small) => {
@@ -1010,123 +1068,100 @@ export function createArcadeGameOverlay() {
     ctx.fillText(big, W / 2, H / 2 - 8);
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 15px monospace";
-    if (Math.floor(performance.now() / 450) % 2 === 0) ctx.fillText(small, W / 2, H / 2 + 28);
+    ctx.fillText(small, W / 2, H / 2 + 28);
   };
 
-  const frame = (now) => {
-    if (!open) return;
-    const dt = Math.min(1 / 30, (now - last) / 1000 || 0);
-    last = now;
-    const input = {
-      ...held,
-      tap: {
-        left: tapped.has("left"),
-        right: tapped.has("right"),
-        up: tapped.has("up"),
-        down: tapped.has("down"),
-        action: tapped.has("action"),
-      },
-    };
+  // The games use per-tick spawn chances. Keep physics and scoring independent
+  // of the display refresh rate and consume each edge-triggered input once.
+  const step = () => {
+    const input = { tap:{} };
+    for (const action of held.values()) input[action] = true;
+    for (const action of tapped) input.tap[action] = true;
     tapped.clear();
-
-    if (state === "ready") {
-      if (input.tap.action || input.tap.up) {
-        state = "play";
-        game.update(dt, input);
-      }
-    } else if (state === "play") {
-      game.update(dt, input);
-      if (game.dead) {
-        state = "over";
-        if (game.score > best) {
-          best = game.score;
-          try {
-            localStorage.setItem(hiKey(), String(best));
-          } catch {
-            /* storage unavailable */
-          }
-        }
-      }
-    } else if (state === "over" && input.tap.action) {
-      game.reset();
+    if (state !== "play" && (input.tap.action || input.tap.up)) {
+      if (state === "over") game.reset();
       state = "play";
+      actionEl.textContent = machine.action;
     }
-
+    if (state !== "play") return;
+    game.update(1/60, input);
+    if (game.dead) {
+      state = "over";
+      actionEl.textContent = "Retry";
+      save();
+    }
+  };
+  const frame = (now) => {
+    if (!root.open) return;
+    accumulated += Math.min(.1, (now-last)/1000);
+    last = now;
+    while (accumulated >= 1/60) {
+      step();
+      accumulated -= 1/60;
+    }
     game.draw(ctx, machine.color);
     drawHud();
-    if (state === "ready") drawBanner(game.title, "PRESS SPACE TO INSERT COIN & PLAY");
-    if (state === "over") drawBanner("GAME OVER", "PRESS SPACE TO PLAY AGAIN · ESC TO EXIT");
+    if (state === "ready") drawBanner(game.title, "PRESS SPACE OR TAP TO PLAY");
+    if (state === "over") drawBanner("GAME OVER", "PRESS SPACE OR TAP TO RETRY");
     raf = requestAnimationFrame(frame);
   };
-
   const close = () => {
-    if (!open) return;
-    open = false;
+    if (!root.open) return;
+    save();
     cancelAnimationFrame(raf);
-    root.classList.remove("is-open");
-    root.setAttribute("aria-hidden", "true");
-    for (const k of Object.keys(held)) held[k] = false;
-    const cb = onClose;
+    root.close();
+    clear();
+    onClose?.();
     onClose = null;
-    cb?.();
   };
-
-  window.addEventListener(
-    "keydown",
-    (event) => {
-      if (!open) return;
-      event.stopImmediatePropagation();
-      if (event.code === "Escape") {
-        event.preventDefault();
-        close();
-        return;
-      }
-      const action = KEY_MAP[event.code];
-      if (!action) return;
+  window.addEventListener("keydown", event => {
+    if (!root.open) return;
+    event.stopImmediatePropagation();
+    if (event.code === "Escape") {
       event.preventDefault();
-      if (!event.repeat) tapped.add(action);
-      held[action] = true;
-    },
-    true
-  );
-  window.addEventListener(
-    "keyup",
-    (event) => {
-      if (!open) return;
-      const action = KEY_MAP[event.code];
-      if (action) held[action] = false;
-    },
-    true
-  );
+      close();
+      return;
+    }
+    const action = KEY_MAP[event.code];
+    if (!action) return;
+    event.preventDefault();
+    if (!event.repeat) press(event.code, action);
+  }, true);
+  window.addEventListener("keyup", event => held.delete(event.code), true);
+  window.addEventListener("blur", clear);
   closeEl.addEventListener("click", close);
-  root.addEventListener("pointerdown", (event) => {
-    if (event.target === root) close();
-  });
-
+  root.addEventListener("cancel", e => { e.preventDefault(); close(); });
+  canvas.dataset.control = "action";
+  for (const control of root.querySelectorAll("[data-control]")) {
+    control.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      control.setPointerCapture(event.pointerId);
+      press(event.pointerId, control.dataset.control);
+    });
+    for (const type of ["lostpointercapture","pointercancel","pointerup"]) {
+      control.addEventListener(type, event => held.delete(event.pointerId));
+    }
+  }
   return {
-    isOpen: () => open,
+    isOpen: () => root.open,
     close,
     open(def, closeCallback) {
+      if (root.open) return;
       machine = def;
-      game = (GAMES[def.id] ?? astroBlaster)();
-      game.reset();
+      game = createCabinetGame(def.id);
       state = "ready";
-      try {
-        best = Number(localStorage.getItem(hiKey())) || 0;
-      } catch {
-        best = 0;
-      }
+      best = bestScore(def.id);
       onClose = closeCallback;
       root.style.setProperty("--arcade-color", def.color);
+      root.classList.toggle("jump-only",def.id === "hopper");
       titleEl.textContent = game.title;
-      subEl.textContent = "CLASSIC RETRO ARCADE";
+      actionEl.textContent = "Start";
       helpEl.textContent = game.help;
-      open = true;
-      root.classList.add("is-open");
-      root.setAttribute("aria-hidden", "false");
-      tapped.clear();
+      clear();
+      root.showModal();
       last = performance.now();
-      raf = requestAnimationFrame(frame);
+      frame(last);
     },
   };
 }

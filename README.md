@@ -69,7 +69,7 @@ Project statues inside:
 - DDC Taxi Driver · Bellman Equation
 
 ### Market Row Arcade
-A Bruno-Simon-palette retro hall with playable cabinets (high scores saved in the browser):
+Press **3** on the island and **E** at the entrance, or append `?arcade` to the site URL to visit directly. A short camera move introduces four cabinets above the Tokyo skyline. Move or tap to skip it. Reduced motion also skips the reveal and pauses the displays and train.
 
 | Cabinet | Game | Vibe |
 |---------|------|------|
@@ -78,7 +78,9 @@ A Bruno-Simon-palette retro hall with playable cabinets (high scores saved in th
 | Racer | **TURBO DRIFT** | Lane racer + nitro |
 | Hopper | **PIXEL HOPPER** | Runner with double jump + gems |
 
-Claw machines and air hockey are décor for now. More cabinets later.
+Walk with **WASD**, drag to look around, and click or tap a cabinet. **E** plays the nearest game or opens the game list from the aisle. Use the arrow keys and Enter in the list. Space starts or retries a game. Touch controls appear on small screens. Esc closes the current game or list. Press Esc again to return to the island, or walk to the exit doors and press E.
+
+Personal bests are saved in the browser and appear on the rear wall, in the list and on each machine. The interior uses procedural Three.js geometry, live game previews and a low-resolution floor reflection. The island pavilion still uses the existing GLB.
 
 ### Music player
 Island playlist loops from the menu (Epidemic Sound tracks):
@@ -155,7 +157,7 @@ Rewrote the intro as **Tatsat's Resume · Life · Inspos**. Credits moved off th
 Built the first real interior. Drive to the golden landmark, step into the **Research Sanctuary** as a walking human, and browse research statues with their own lighting. Outside, **Lotus Garden** got a lagoon and lantern pass so the island had a quiet corner, not only destinations.
 
 ### Act 4 — Market Row Arcade
-Added a pink Market Row landmark and a full retro arcade hall (GLB interior + exterior). Four playable minigames with local high scores. Palette and vibe nodding hard at Bruno Simon. Cabinets zoom when you play; Esc brings you home to the island.
+The island pavilion now leads to a Tokyo night arcade with four playable games, a passing train, an elevated city view and a personal best board.
 
 ### Act 5 — Soundtrack + menu + mobile
 - Built an **Island Menu** with Land/Air controls, How to Play, and a music bar
