@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tatsat's Resume</title>
     <script>
-      if (new URLSearchParams(location.search).has("temple")) document.documentElement.classList.add("temple-entry");
+      if (new URLSearchParams(location.search).has("postoffice")) document.documentElement.classList.add("post-entry");
+      else if (new URLSearchParams(location.search).has("temple")) document.documentElement.classList.add("temple-entry");
       else if (new URLSearchParams(location.search).has("arcade")) document.documentElement.classList.add("arcade-entry");
       else if (new URLSearchParams(location.search).has("godstorm")) document.documentElement.classList.add("storm-entry");
     </script>

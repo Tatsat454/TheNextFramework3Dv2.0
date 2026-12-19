@@ -1,0 +1,83 @@
+.post-entry #intro, body.posting :is(#hud,.mobile-controls),.post-room [hidden],.post-room[hidden]{display:none!important}
+.post-room{
+  position:fixed;inset:0;z-index:30;touch-action:none;user-select:none;
+  color:#fff5da;cursor:grab;
+  background:linear-gradient(180deg,#070f29bb,transparent 20%,transparent 73%,#070c26bf);
+  --ink:#192443;--paper:#fff4d8;--gold:#ffdb8f;
+}
+.post-room:active{cursor:grabbing}
+.post-room.aim{cursor:pointer}
+.post-room header,.post-room footer{position:absolute;display:flex;align-items:center;left:0;right:0;pointer-events:none}
+.post-room header{top:max(22px,env(safe-area-inset-top));justify-content:space-between;padding:0 3%}
+.post-title{display:flex;align-items:center;gap:12px;font:600 clamp(20px,2vw,31px) Georgia,serif;text-shadow:0 2px 9px #10152b}
+.post-room small{display:block;font:900 10px Nunito,sans-serif;letter-spacing:.24em;margin-bottom:4px}
+.post-title :is(small,svg){color:var(--gold)}
+.post-room button,.post-room a{font:800 15px Nunito,sans-serif;cursor:pointer;color:inherit;background:none;pointer-events:auto;border:0;text-decoration:none}
+.post-room :is(button,a):focus-visible{outline:3px solid #ef9833;outline-offset:3px}
+.post-room .post-exit,.post-room .post-near{
+  background:#121b36e0;border:1px solid #f3cc8577;border-radius:28px;padding:10px 21px;
+}
+.post-exit span{color:var(--gold);margin-left:8px;font-size:17px}
+.post-room .post-near{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);white-space:nowrap}
+.post-room footer{flex-direction:column;bottom:max(3.4vh,env(safe-area-inset-bottom))}
+.post-hint{margin:0 0 13px;font:800 13px Nunito,sans-serif;text-shadow:0 2px 4px #05091b,0 1px 12px #05091b}
+.post-room nav{display:flex;border-radius:35px;padding:5px;gap:2px;background:#fff2d8;box-shadow:0 6px 23px #06082180,0 0 0 1px #e8bd72,0 0 0 4px #101a36b8}
+.post-room nav button{display:flex;align-items:center;gap:6px;justify-content:center;color:var(--ink);padding:10px 16px;border-radius:32px}
+.post-room nav canvas{width:25px;height:25px}
+.post-room nav button:is(.lit,:hover){background:#f3d7a2}
+.post-room :is(.post-exit,.post-near):hover{background:#2b406a}
+.post-room dialog{
+  width:min(420px,94vw);max-height:92dvh;overflow:auto;cursor:auto;touch-action:pan-y;user-select:text;
+  color:var(--ink);background:var(--paper);padding:42px 30px 30px;border:0;border-radius:18px;
+  box-shadow:0 22px 84px #05071db5,inset 0 0 0 6px var(--paper),inset 0 0 0 7px #c49450;
+}
+.post-room dialog::backdrop{background:#060b22a1;backdrop-filter:blur(3px)}
+.post-room dialog::before{content:"";display:block;height:6px;position:absolute;top:13px;left:16px;right:16px;background:repeating-linear-gradient(-50deg,#b64538 0 14px,transparent 14px 26px,#244471 26px 40px,transparent 40px 52px)}
+.post-room dialog .post-close{position:absolute;top:25px;right:18px;font-size:27px;width:39px;height:39px;border-radius:50%}
+.post-room .post-close:hover{background:#eac897}
+.post-stamp{width:64px;height:70px;background:#fffcf1;display:grid;place-items:center;border:2px dashed #ce9d55;transform:rotate(7deg);margin-bottom:16px}
+.post-stamp canvas{width:50px;height:50px}
+.post-room .post-mark{color:#91502d}
+.post-room h2{font:bold 32px Georgia,serif;letter-spacing:-.035em;margin:7px 0}
+.post-address{font-size:16px;margin:0 0 20px;color:#4b516f}
+.post-room dialog :is(.post-open,.post-send,.post-sam button){display:block;text-align:center;width:100%;padding:13px;border-radius:12px;background:#192b52;color:var(--paper)}
+.post-room dialog :is(.post-open,.post-send,.post-sam button):hover{background:#314876}
+.post-room form label{display:block;font-size:13px;font-weight:900;margin:10px 0}
+.post-room :is(input,textarea){display:block;width:100%;padding:9px 12px;font:600 16px Nunito,sans-serif;background:#fffdf4;color:var(--ink);border:1px solid #d3b58a;border-radius:8px;resize:vertical}
+.post-room [role=status]{font-size:14px;margin:10px 0 0}
+.post-backup{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:14px 0 0}
+.post-backup :is(button,a){font-size:14px;text-decoration:underline}
+.post-stick{display:none;position:absolute;left:22px;bottom:129px;width:94px;height:94px;border:1px solid #ffdf9d99;border-radius:50%;background:#0b132d77;align-items:center;justify-content:center}
+.post-stick i{width:42px;height:42px;background:#ffefc1ab;border-radius:50%;pointer-events:none}
+@media(pointer:coarse),(max-width:740px){
+  .post-stick{display:flex}
+  .post-room .post-near{bottom:110px;left:auto;right:14px;transform:none}
+  .post-hint{font-size:12px}
+  .post-room nav button{padding:6px 1px;flex-direction:column;width:min(17vw,84px);font-size:11px;gap:1px}
+  .post-room nav canvas{width:23px;height:23px}
+  .post-room .post-exit{font-size:14px;padding:9px 13px}
+  .post-title{gap:6px;font-size:18px}
+  .post-title svg{width:31px}
+  .post-title small{font-size:8px}
+  .post-room dialog{padding:34px 23px 23px}
+  .post-stamp{width:42px;height:45px;margin-bottom:7px}
+  .post-stamp canvas{width:32px;height:32px}
+}
+@media(max-height:530px){
+  .post-hint{display:none}
+  .post-stick{bottom:72px}
+  .post-room header{top:9px}
+  .post-room .post-near{bottom:78px}
+}
+
+#hud.airborne > .post-door.is-visible{display:block}
+@media(min-width:1040px){
+  .post-room dialog:not(.writing){margin-right:4vw;width:min(390px,34vw)}
+  .post-room dialog:not(.writing)::backdrop{backdrop-filter:none;background:linear-gradient(90deg,#080b220d,#080b2226 52%,#080b22c9)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .post-room dialog[open]{animation:post-arrive .23s ease-out}
+  .post-room dialog[open] .post-stamp{animation:post-stamp .34s .1s backwards ease-out}
+  @keyframes post-arrive{from{opacity:0;transform:translateY(20px) rotate(-3deg)}}
+  @keyframes post-stamp{0%{opacity:0;transform:rotate(-16deg) scale(1.7)}62%{opacity:1;transform:rotate(7deg) scale(.91)}}
+}

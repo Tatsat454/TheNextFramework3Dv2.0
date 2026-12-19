@@ -1,4 +1,5 @@
 import "./style.css";
+import { postOffice } from "./world/post/office.js";
 import { createGodstorm } from "./world/godstorm.js";
 import { GATE } from "./world/godstorm/battle.js";
 import { arcadeFov } from "./world/arcade/layout.js";
@@ -183,6 +184,7 @@ const cycleRideFromUi = () => {
 
 const tryInteract = () => {
   if (!started) return false;
+  if (atOffice()) { enterPost(); return true; }
   if (areas.openPrompt()) return true;
   return !!areas.talk();
 };
@@ -300,6 +302,18 @@ function updateAtlas(temple, hasProject) {
 }
 
 const music = createMusicEngine();
+const office = postOffice({clearKeys,follow});
+const postArea = areas.areas.find(a => a.id==="stones");
+const atOffice = () => started && !areas.isInsideDungeon() && !storm.active &&
+  Math.hypot(vehicle.position.x-postArea.x,vehicle.position.z-postArea.z)<postArea.radius+1 &&
+  Math.abs(vehicle.position.y-postArea.y)<7;
+function enterPost(){
+  setMenuOpen(false);
+  mobile.hide();
+  hud.toast.classList.remove("is-visible");
+  toastTimer=0;
+  office.enter();
+}
 const storm = createGodstorm({
   world:islandRoot, terrain, sky, camera, vehicle, follow, cycles, music, mobile, clearKeys,
 });
@@ -319,7 +333,7 @@ const travel = (index) => {
     ? { x: area.x - area.direction.x * (area.radius - 3), z: area.z - area.direction.z * (area.radius - 3), heading: Math.atan2(area.direction.x, area.direction.z) }
     : spawnPoint;
   vehicle.teleport(target.x, target.z, target.heading);
-  if (vehicle.ride.id === "ufo") follow.alignTo(target.heading);
+  if (vehicle.ride.id === "ufo" || area === postArea) follow.alignTo(target.heading);
   follow.snap(vehicle.position);
   follow.shake(0.4);
 };
@@ -536,7 +550,8 @@ hud.toast.addEventListener("click", () => {
   if (url) window.open(url, "_blank", "noopener,noreferrer");
 });
 hud.dialogue.addEventListener("click", () => {
-  areas.talk();
+  if (atOffice()) enterPost();
+  else areas.talk();
 });
 const setExitChipVisible = (visible) => {
   if (!hud.exitDungeon) return;
@@ -663,6 +678,11 @@ function tick(now) {
   elapsed += dt;
   shared.uTime.value = elapsed;
 
+  if (office.active) {
+    office.render(dt,renderer);
+    requestAnimationFrame(tick);
+    return;
+  }
   if (storm.active) {
     storm.update(dt);
     renderer.render(scene,camera);
@@ -722,7 +742,8 @@ function tick(now) {
   }
   const opened = started ? areas.takeOpened() : null;
   const prompt = started ? areas.socialState() : null;
-  const talk = started ? areas.talkState() : null;
+  const talk = atOffice() ? {name:postArea.name, prompt:true, hint:mobile.enabled?"Tap to enter":"E  ·  Enter post office"} : started ? areas.talkState() : null;
+  hud.dialogue.classList.toggle("post-door", atOffice());
   if (talk) {
     hud.dialogueName.textContent = talk.name;
     hud.dialogueLine.textContent = talk.prompt ? "" : talk.line;
@@ -733,7 +754,7 @@ function tick(now) {
   }
   if (area !== currentArea && !inDungeon) {
     currentArea = area;
-    if (area && started && !opened && !prompt && !(area.id === "market" && talk)) {
+    if (area && started && !opened && !prompt && !((area.id === "market" || area===postArea) && talk)) {
       hud.toastEyebrow.textContent = "Now arriving";
       hud.toastName.textContent = area.name;
       hud.toastName.style.color = area.color;
@@ -857,7 +878,14 @@ function tick(now) {
 
 // A shareable entrance to the hall. Default visits still start on the island.
 const arcadeEntry = document.documentElement.classList.contains("arcade-entry");
-if (document.documentElement.classList.contains("storm-entry")) {
+if (document.documentElement.classList.contains("post-entry")) {
+  start({silent:true});
+  travel(areas.areas.indexOf(postArea));
+  follow.state.intro=0;
+  shared.uRevealRadius.value=600;
+  revealTime=-1;
+  enterPost();
+} else if (document.documentElement.classList.contains("storm-entry")) {
   // Shareable approach. The normal route still requires finding and entering the cloud.
   start({silent:true});
   cycleRideFromUi();

@@ -1,8 +1,8 @@
 export const AREAS = [
   {
     id: "stones",
-    name: "Stone Circle",
-    tagline: "Sam keeps the links. Press E, or click the box to open.",
+    name: "Celestial Post Office",
+    tagline: "Meet Sam and send a postcard to Tatsat.",
     x: -116,
     z: 4,
     radius: 17,

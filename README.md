@@ -1,6 +1,6 @@
 # Hi everyone — I made a cool website!
 
-**Tatsat's Resume** is a playable 3D island portfolio. Drive, fly, wander into halls, talk to a golem, open my projects, and mess with the vehicles.
+**Tatsat's Resume** is a playable 3D island portfolio. Drive, fly, wander into halls, visit Sam the postmaster, open my projects, and mess with the vehicles.
 
 Inspired by [Bruno Simon](https://bruno-simon.com). Built with Three.js, Vite, a lot of AI help, and too many late nights.
 
@@ -17,7 +17,6 @@ Inspired by [Bruno Simon](https://bruno-simon.com). Built with Three.js, Vite, a
 </p>
 <p>
   <img src="screenshots/night-island.png" width="48%" alt="Night island" />
-  <img src="screenshots/stones.png" width="48%" alt="Stone Circle" />
 </p>
 <p>
   <img src="screenshots/temple.png" width="48%" alt="Island approach to the Temple of Tribulations" />
@@ -37,7 +36,7 @@ Inspired by [Bruno Simon](https://bruno-simon.com). Built with Three.js, Vite, a
 ### Checkpoints
 | Key | Place | What happens |
 |-----|--------|--------------|
-| `1` | **Stone Circle** | Meet **Sam** the golem. Open LinkedIn, Instagram, GitHub, the blog, and email from the pedestals. |
+| `1` | **Celestial Post Office** | Press **E** to visit Sam, explore the mail hall and send me a postcard. |
 | `2` | **Temple of Tribulations** | Enter the Research Sanctuary. Walk the hall and open project statues. |
 | `3` | **Market Row** | Enter the retro arcade. Play cabinets, chase high scores. |
 | `4` | **Lotus Garden** | Scenic lagoon, bridge, and lanterns — pure vibes. |
@@ -113,13 +112,26 @@ Island playlist loops from the menu (Epidemic Sound tracks):
 
 Controls: ▶ / ⏸ · ⏹ · ↻ · ⏭ — centered in the Island Menu. Music starts when you hit **Start the engine**.
 
-### Sam + socials
-Sam protects the links at Stone Circle. Talk with **E**. Pedestals open:
+### Celestial Post Office
+
+Use checkpoint **1**, then **E**, or open `/?postoffice`. Walk with **WASD** or the touch stick. Drag to look around. Tap Sam to say hello. Select a mailbox, use **E** nearby, or choose a shortcut at the bottom. **Esc** closes a postcard, then returns you to the island.
+
 - [LinkedIn](https://www.linkedin.com/in/tatsat-upadhyay)
 - [Instagram](https://www.instagram.com/pplcallmetat/)
 - [GitHub](https://github.com/Tatsat454)
 - [The Next Framework (blog)](https://thenextframework.blog/)
-- Email
+- [Email](mailto:tat.upadhyay@gmail.com)
+
+#### Direct delivery on Cloudflare Pages
+
+The repository includes a Pages Function at `functions/api/contact.js`. Deploy the repository with Pages Functions enabled and the existing Vite build command. Vite alone previews the email-app and copy options.
+
+1. In [Resend](https://resend.com/docs/api-reference/emails/send-email), verify a sending domain and create a sending-only API key.
+2. Under [Pages variables and secrets](https://developers.cloudflare.com/pages/functions/bindings/#secrets), add `RESEND_API_KEY` as a secret and `CONTACT_FROM` as a verified sender address. Keep them server-side. Never use a VITE_ prefix or commit credentials.
+3. Before public launch, set a Cloudflare rate limit for POST requests to `/api/contact` on the portfolio domain to reduce spam. Keep previews unconfigured unless testing delivery.
+4. Redeploy. A GET to `/api/contact` should return `{"ready":true}` when both settings are present. This confirms configuration only. Confirm delivery with a real submission before relying on the inbox.
+
+Mail goes only to the portfolio address. The visitor’s email is the reply address. If sending fails, the draft stays on screen and can be copied or opened in a mail app. Run `node --test tests/*.test.mjs` for offline tests.
 
 ---
 
@@ -228,7 +240,7 @@ npm run build    # production → dist/
 ## Credits
 
 - Island concept & vibe inspired by [Bruno Simon](https://bruno-simon.com)
-- Social sculptures by Bruno Simon (MIT) — see `public/bruno/LICENSE`
+- Legacy social sculptures by Bruno Simon (MIT) — see `public/bruno/LICENSE`
 - Music via Epidemic Sound (see `public/music/`)
 - Almost every asset shaped with AI help — then wired, tuned, and broken until it felt right
 

@@ -3,8 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createGlows } from "./props.js";
-import { createSocialLogos, loadSocialTemplate } from "./socials.js";
-import { createStoneGolem, loadGolemTemplate } from "./golem.js";
+import { createPostExterior } from "./post/exterior.js";
 import { createTempleOfTribulations, loadTempleTemplate } from "./temple.js";
 import { createMarketArcade, loadArcadeTemplate } from "./arcade.js";
 import { createEmissiveMaterial, createSolidMaterial, createStylizedMaterial, flatten, shared } from "./shading.js";
@@ -148,75 +147,6 @@ function createBeacon(area) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;
   return { mesh, material };
-}
-
-function createStonesDecor(area, heightAt, colliders, particles, assets) {
-  const group = new THREE.Group();
-  const entranceAngle = Math.atan2(-area.direction.z, -area.direction.x);
-  const ringRadius = area.radius + 2.2;
-  const stoneParts = [];
-  const lintelParts = [];
-  const crystals = [];
-  const crystalMaterial = createEmissiveMaterial(area.color);
-  const crystalGeometry = flatten(new THREE.OctahedronGeometry(0.55, 0));
-  const glowPoints = [];
-  const count = 8;
-  for (let i = 0; i < count; i++) {
-    const angle = entranceAngle + ((i + 0.5) / count) * TAU;
-    if (angleDistance(angle, entranceAngle) < 0.3) continue;
-    const tangent = { x: -Math.sin(angle), z: Math.cos(angle) };
-    const cx = area.x + Math.cos(angle) * ringRadius;
-    const cz = area.z + Math.sin(angle) * ringRadius;
-    const height = 4.2 + (i % 3) * 0.5;
-    for (const s of [-1, 1]) {
-      const x = cx + tangent.x * s * 1.55;
-      const z = cz + tangent.z * s * 1.55;
-      const y = heightAt(x, z);
-      stoneParts.push(
-        placed(new THREE.BoxGeometry(1.25, height, 0.95, 1, 2, 1), {
-          x,
-          y: y + height / 2 - 0.2,
-          z,
-          ry: -angle + Math.PI / 2 + (Math.sin(i * 7.1 + s) * 0.12),
-          rz: Math.sin(i * 3.3 + s) * 0.04,
-        })
-      );
-      colliders.push({ x, z, radius: 0.85 });
-    }
-    const top = heightAt(cx, cz) + height - 0.1;
-    lintelParts.push(placed(new THREE.BoxGeometry(4.4, 0.8, 1.05), { x: cx, y: top, z: cz, ry: -angle + Math.PI / 2 }));
-    const crystal = new THREE.Mesh(crystalGeometry, crystalMaterial);
-    crystal.position.set(cx, top + 1.6, cz);
-    crystal.castShadow = true;
-    group.add(crystal);
-    crystals.push({ crystal, baseY: top + 1.6, phase: i * 1.3 });
-    glowPoints.push(new THREE.Vector3(cx, top + 1.6, cz));
-  }
-  group.add(mergedMesh(stoneParts, createSolidMaterial("#d4a078")));
-  group.add(mergedMesh(lintelParts, createSolidMaterial("#c08a5c")));
-  group.add(createGlows(glowPoints, { color: area.color, size: 520, day: 0.35 }));
-  const socials = createSocialLogos(area, heightAt, colliders, assets.socials);
-  group.add(socials.group);
-  const golem = createStoneGolem(area, heightAt, colliders, particles, assets.golem);
-  group.add(golem.group);
-
-  return {
-    group,
-    takeOpened: () => socials.takeOpened(),
-    openPrompt: () => socials.openPrompt(),
-    socialState: () => socials.socialState(),
-    talk: () => golem.talk(),
-    talkState: () => golem.talkState(),
-    update(time, dt, _near, car, camera) {
-      for (const { crystal, baseY, phase } of crystals) {
-        crystal.position.y = baseY + Math.sin(time * 1.6 + phase) * 0.3;
-        crystal.rotation.y = time * 0.9 + phase;
-      }
-      socials.update(time, camera);
-      if (car) socials.probe(car, dt);
-      golem.update(time, dt, car, camera);
-    },
-  };
 }
 
 function createIsleDecor(area, heightAt, colliders, _particles, assets) {
@@ -862,16 +792,14 @@ export async function createAreas({ terrain, colliders, particles, camera }) {
   const dungeonGroup = new THREE.Group();
   const surfaces = [];
   const { features, heightAt } = terrain;
-  const [golem, socials, temple, lotusGarden, arcade] = await Promise.all([
-    loadGolemTemplate(),
-    loadSocialTemplate(),
+  const [temple, lotusGarden, arcade] = await Promise.all([
     loadTempleTemplate(),
     loadLotusGardenTemplate(),
     loadArcadeTemplate(),
   ]);
-  const assets = { golem, socials, temple, lotusGarden, arcade };
+  const assets = { temple, lotusGarden, arcade };
   const decorBuilders = {
-    stones: createStonesDecor,
+    stones: createPostExterior,
     isle: createIsleDecor,
     market: createMarketDecor,
     garden: createGardenDecor,
@@ -966,7 +894,7 @@ export async function createAreas({ terrain, colliders, particles, camera }) {
         if (inside) current = area;
         const target = THREE.MathUtils.smoothstep(distance, area.radius * 0.6, area.radius * 2.2);
         beacon.material.uniforms.uFade.value += (target - beacon.material.uniforms.uFade.value) * Math.min(1, dt * 3);
-        decor?.update(time, dt, distance < 90, carPosition, camera);
+        decor?.update?.(time, dt, distance < 90, carPosition, camera);
       }
       return current;
     },
