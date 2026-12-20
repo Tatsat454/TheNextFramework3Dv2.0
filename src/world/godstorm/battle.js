@@ -1,11 +1,12 @@
 import { danger, OPEN, telegraph } from "./patterns.js";
+import { STORM_GATE as GATE } from "../layout.js";
 export const TITANS = [
   { name:"Cinder", realm:"The Ember Caldera", x:0, z:-23, size:1.45, color:"#ff8951", max:10 },
   { name:"Atlas", realm:"The Gilded Heights", x:0, z:-23, size:1.58, color:"#ffcb59", max:11 },
   { name:"Rime", realm:"The Aurora Shelf", x:0, z:-23, size:1.48, color:"#66f2ff", max:9 },
 ];
 export const ORDER=[1,2,0], CROSSING=2.6, DASH=.31, PERFECT=.22, ULT_HIT=.84;
-export const GATE = {x:8,y:34,z:-3};
+export { GATE };
 export const REVEAL=5.6, FINALE=5.15, SMITE=2.08, FALL=1.95;
 export const CHARGE=.96, WIND=.24, DIVE=1.26, CONTACT=.69, REST=3.8;
 export const inCloud = p => Math.hypot((p.x-GATE.x)/13,(p.y-GATE.y)/8.5,(p.z-GATE.z)/11.5) <= 1;

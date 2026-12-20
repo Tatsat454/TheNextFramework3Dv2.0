@@ -1,4 +1,6 @@
 import "./style.css";
+import { createChart } from "./world/chart.js";
+import { createIslandLife } from "./world/islandLife.js";
 import { postOffice } from "./world/post/office.js";
 import { createGodstorm } from "./world/godstorm.js";
 import { GATE } from "./world/godstorm/battle.js";
@@ -89,6 +91,9 @@ if (features.bridge) {
 const particles = createParticles();
 islandRoot.add(particles.points);
 
+const life = createIslandLife(terrain,colliders,avoid);
+islandRoot.add(life.group);
+for (const c of colliders) avoid.push({x:c.x,z:c.z,radius:c.radius+2.5});
 const props = createProps({ terrain, random, colliders, avoid });
 islandRoot.add(props.group);
 
@@ -106,13 +111,14 @@ const groundHeight = (x, z) => {
   return height;
 };
 
+const cameraFloor = (x,z) => Math.max(terrain.waterAt(x,z),groundHeight(x,z));
 const letters = createLetters({ text: "FRAMEWORK", origin: lettersOrigin, heightAt: groundHeight });
 islandRoot.add(letters.group);
 
 islandRoot.add(createFireflies({ terrain, random }));
 
 const vehicle = await createVehicle({
-  spawn: { x: features.spawn.x + 2, z: features.spawn.z + 5 },
+  spawn: { x: features.spawn.x, z: features.spawn.z + 5 },
   heading: Math.PI,
   groundHeight,
   terrain,
@@ -122,6 +128,7 @@ const vehicle = await createVehicle({
 islandRoot.add(vehicle.group);
 
 const follow = createFollowCamera(camera, canvas);
+follow.alignTo(vehicle.heading);
 follow.snap(vehicle.position);
 const cycles = createCycles(sky);
 
@@ -176,7 +183,7 @@ const cycleRideFromUi = () => {
     rideToast = null;
     hud.toast.classList.remove("is-visible");
     toastTimer = 0;
-  } else follow.state.targetPhi = .96;
+  } else follow.state.targetPhi = 1.25;
   follow.alignTo(vehicle.heading);
   follow.setFlyLook(vehicle.ride?.id === "ufo");
   if (mobile.enabled && vehicle.ride.id === "ufo") mobile.hide();
@@ -321,11 +328,16 @@ const flightInput = createFlightInput(canvas,
   () => started && !storm.active && isUfoRide() && !hud.menu.classList.contains("is-open"),
   () => setMenuOpen(true));
 const minimap = createMinimap({ canvas: document.querySelector("#minimap"), terrain, areas: areas.areas });
+const chart=createChart({
+  features,props,areas,grass,sky,scene,renderer,vehicle,clearKeys,follow,
+  canOpen:()=>started && !areas.isInsideDungeon() && !office.active && !storm.active && !hud.menu.classList.contains("is-open"),
+  jump:i=>travel(i)
+});
 let currentArea = null;
 let toastTimer = 0;
 let rideToast = null;
 
-const spawnPoint = { x: features.spawn.x + 2, z: features.spawn.z + 5, heading: Math.PI };
+const spawnPoint = { x: features.spawn.x, z: features.spawn.z + 5, heading: Math.PI };
 const travel = (index) => {
   areas.exitHall?.();
   const area = areas.areas[index];
@@ -333,7 +345,7 @@ const travel = (index) => {
     ? { x: area.x - area.direction.x * (area.radius - 3), z: area.z - area.direction.z * (area.radius - 3), heading: Math.atan2(area.direction.x, area.direction.z) }
     : spawnPoint;
   vehicle.teleport(target.x, target.z, target.heading);
-  if (vehicle.ride.id === "ufo" || area === postArea) follow.alignTo(target.heading);
+  follow.alignTo(target.heading);
   follow.snap(vehicle.position);
   follow.shake(0.4);
 };
@@ -678,6 +690,12 @@ function tick(now) {
   elapsed += dt;
   shared.uTime.value = elapsed;
 
+  if (chart.active) {
+    life.update(elapsed);
+    chart.draw();
+    requestAnimationFrame(tick);
+    return;
+  }
   if (office.active) {
     office.render(dt,renderer);
     requestAnimationFrame(tick);
@@ -733,6 +751,7 @@ function tick(now) {
   if (!inDungeon) {
     letters.update(dt, isUfoRide() && vehicle.lights ? vehicle.position : null);
     particles.update(dt);
+    life.update(elapsed);
     props.update(dt, elapsed, shared.uNight.value);
   }
   const area = areas.update(dt, elapsed, vehicle.position);
@@ -830,7 +849,7 @@ function tick(now) {
   const activeTarget = inDungeon && activeHuman ? activeHuman : vehicle;
   follow.update(dt, activeTarget.position, activeTarget.heading, activeTarget.velocity, {
     soar: !inDungeon && vehicle.ride?.id === "ufo",
-    groundHeight,
+    groundHeight: cameraFloor,
     indoor: inDungeon,
     temple: !!activeTemple,
     arcade: !!activeArcade,
@@ -878,7 +897,13 @@ function tick(now) {
 
 // A shareable entrance to the hall. Default visits still start on the island.
 const arcadeEntry = document.documentElement.classList.contains("arcade-entry");
-if (document.documentElement.classList.contains("post-entry")) {
+if (document.documentElement.classList.contains("lumen-entry")) {
+  start({silent:true});
+  follow.state.intro=0;
+  shared.uRevealRadius.value=1200;
+  revealTime=-1;
+  chart.show();
+} else if (document.documentElement.classList.contains("post-entry")) {
   start({silent:true});
   travel(areas.areas.indexOf(postArea));
   follow.state.intro=0;

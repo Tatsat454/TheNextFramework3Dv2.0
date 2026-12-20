@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { createNoise2D, fbm, mulberry32, smoothstep, lerp } from "./noise.js";
 import { createStylizedMaterial, shared } from "./shading.js";
-import { AREAS } from "./layout.js";
+import { WORLD_SIZE } from "./layout.js";
+import { landmarks, shoreField, ribbon, watercourses, carveWater } from "./lumen.js";
+export { WORLD_SIZE };
 
-export const WORLD_SIZE = 440;
-export const GRID = 501;
+export const GRID = 641;
 export const SEA_FLOOR = -9;
 export const BEACH_TOP = 1.9;
 const TERRACE = 2.7;
@@ -23,164 +24,35 @@ function terrace(h) {
   return BEACH_TOP + (level + smoothstep(0.66, 0.9, frac)) * TERRACE;
 }
 
-function distanceToSegment(px, pz, ax, az, bx, bz) {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const lengthSq = dx * dx + dz * dz;
-  const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lengthSq));
-  const cx = ax + dx * t;
-  const cz = az + dz * t;
-  return Math.hypot(px - cx, pz - cz);
-}
-
 export function createTerrain() {
   const random = mulberry32(20261026);
-  const warpNoise = createNoise2D(random);
-  const hillNoise = createNoise2D(random);
-  const pathNoise = createNoise2D(random);
-  const half = WORLD_SIZE / 2;
-  const cell = WORLD_SIZE / (GRID - 1);
-  const count = GRID * GRID;
-
-  const rawHeight = (x, z) => {
-    const wx = x + fbm(warpNoise, x * 0.008 + 11, z * 0.008, 3) * 28;
-    const wz = z + fbm(warpNoise, x * 0.008, z * 0.008 - 7, 3) * 28;
-    const d = Math.hypot(wx * 0.95, wz * 1.12) / 122;
-    let continent = 1 - smoothstep(0.22, 1.0, d);
-    const lx = x + (wx - x) * 0.35;
-    const lz = z + (wz - z) * 0.35;
-    for (const area of AREAS) {
-      const from = area.land.from ?? area;
-      const distance = distanceToSegment(lx, lz, from.x, from.z, area.x, area.z) / area.land.width;
-      continent = Math.max(continent, (1 - smoothstep(0.25, 1.0, distance)) * (area.land.strength ?? 1));
-    }
-    let h = SEA_FLOOR + continent * 15.5;
-    const hills = fbm(hillNoise, x * 0.02, z * 0.02, 4) * 0.5 + 0.5;
-    h += Math.pow(continent, 1.4) * hills * 2.4;
-    const inland = smoothstep(0.2, 0.7, continent);
-    h += gauss(x, z, -26, -30, 24) * 17 * inland;
-    for (const area of AREAS) {
-      if (!area.hill) continue;
-      h += gauss(x, z, area.x, area.z, area.hill.sigma ?? 16) * area.hill.height * inland;
-    }
-    return h;
-  };
-
-  const raw = new Float32Array(count);
-  for (let j = 0; j < GRID; j++) {
-    for (let i = 0; i < GRID; i++) {
-      raw[j * GRID + i] = rawHeight(-half + i * cell, -half + j * cell);
-    }
-  }
-
-  const findCoast = (fromX, fromZ, dirX, dirZ, level = 0) => {
-    const length = Math.hypot(dirX, dirZ);
-    const ux = dirX / length;
-    const uz = dirZ / length;
-    let lastLand = { x: fromX, z: fromZ };
-    for (let s = 0; s < 260; s += 0.5) {
-      const x = fromX + ux * s;
-      const z = fromZ + uz * s;
-      if (rawHeight(x, z) < level) return { x, z, ux, uz, inland: lastLand };
-      lastLand = { x, z };
-    }
-    return { x: fromX, z: fromZ, ux, uz, inland: lastLand };
-  };
-
-  const spawn = { x: 6, z: 16 };
-  const dockCoast = findCoast(spawn.x, spawn.z, 0.12, 1);
-  const lighthouse = {
-    x: 50.1,
-    z: 47.44,
-  };
-  const mountain = { x: -26, z: -30 };
-  const dock = {
-    x: dockCoast.x - dockCoast.ux * 3,
-    z: dockCoast.z - dockCoast.uz * 3,
-    dirX: dockCoast.ux,
-    dirZ: dockCoast.uz,
-    length: 26,
-    width: 3.6,
-  };
-
-  const makePath = (a, b, seed, wobbleScale = 7) => {
-    const points = [];
-    const steps = 14;
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    const length = Math.hypot(dx, dz);
-    const px = -dz / length;
-    const pz = dx / length;
-    for (let s = 0; s <= steps; s++) {
-      const t = s / steps;
-      const wobble = pathNoise(t * 2.4, seed) * wobbleScale * Math.sin(Math.PI * t);
-      points.push({ x: a.x + dx * t + px * wobble, z: a.z + dz * t + pz * wobble });
-    }
-    return points;
-  };
-
-  const northRoadEnd = { x: spawn.x, z: spawn.z - 52 };
-  const paths = [
-    makePath({ x: spawn.x, z: spawn.z + 18 }, northRoadEnd, 0, 0),
-    makePath(spawn, { x: dockCoast.x - dockCoast.ux * 5, z: dockCoast.z - dockCoast.uz * 5 }, 1.3),
-    makePath(spawn, lighthouse, 4.7),
+  const warp = createNoise2D(random), hillNoise = createNoise2D(random);
+  const half = WORLD_SIZE/2, cell=WORLD_SIZE/(GRID-1), count=GRID*GRID;
+  const features=landmarks();
+  const {areas,spawn,lighthouse}=features;
+  const shore=shoreField(GRID);
+  const road=ribbon(GRID,features.paths,18);
+  const channels=ribbon(GRID,watercourses(features),16);
+  const zones=[
+    { ...spawn, radius:13, fade:14, height:10 },
+    { ...lighthouse, radius:6, fade:6, height:3.6 },
+    ...areas.map(a=>({...a,radius:a.radius+1,fade:a.id==="isle"?21:12}))
   ];
 
-  const dockRoad = { x: spawn.x + (dockCoast.x - spawn.x) * 0.62, z: spawn.z + (dockCoast.z - spawn.z) * 0.62 };
-  const roadStarts = { spawn, lighthouse, mountain: northRoadEnd, west: spawn, dock: dockRoad };
-  let bridge = null;
-  const areas = AREAS.map((definition, index) => {
-    const start = roadStarts[definition.road.from];
-    const area = { ...definition, entrance: null };
-    let roadFrom = start;
-    if (definition.road.bridge) {
-      const out = findCoast(start.x, start.z, area.x - start.x, area.z - start.z, 1.1);
-      const back = findCoast(area.x, area.z, start.x - area.x, start.z - area.z, 1.1);
-      bridge = { a: out.inland, b: back.inland };
-      paths.push(makePath(start, bridge.a, 20.3));
-      roadFrom = bridge.b;
-    }
-    const dx = area.x - roadFrom.x;
-    const dz = area.z - roadFrom.z;
-    const length = Math.hypot(dx, dz);
-    area.entrance = { x: area.x - (dx / length) * (area.radius + 1), z: area.z - (dz / length) * (area.radius + 1) };
-    area.direction = { x: dx / length, z: dz / length };
-    paths.push(
-      makePath(
-        roadFrom,
-        { x: area.x - (dx / length) * (area.radius - 2), z: area.z - (dz / length) * (area.radius - 2) },
-        30.7 + index * 6.1,
-        definition.road.wobble ?? 7
-      )
-    );
-    return area;
-  });
-
-  const zones = [
-    { x: spawn.x, z: spawn.z, radius: 15, fade: 9 },
-    { x: lighthouse.x, z: lighthouse.z, radius: 5, fade: 4, height: 1.55 },
-    ...areas.map((area) => ({
-      x: area.x,
-      z: area.z,
-      radius: area.radius + 2,
-      fade: 9,
-      minHeight: area.minHeight ?? 2.6,
-      height: area.height,
-    })),
-  ];
-  for (const zone of zones) {
-    if (zone.height !== undefined) continue;
-    const base = terrace(rawHeight(zone.x, zone.z));
-    zone.height = Math.max(base, zone.minHeight ?? -Infinity);
+  function landscape(x,z,edge){
+    const d=edge+warp(x*.061,z*.061)*1.24+warp(x*.023,z*.023)*2.24;
+    if(d<0) return Math.max(SEA_FLOOR,d*.52);
+    const west=1-smoothstep(-197,-70,x), north=1-smoothstep(-36,88,z);
+    const east=smoothstep(83,186,x), field=1-smoothstep(-105,10,z);
+    const ridge=gauss(x,z,-99,-131,62)*22+gauss(x,z,-163,-59,48)*7;
+    const rough=fbm(hillNoise,x*.014,z*.014,3)*3.75;
+    const land=8.8+west*north*10+ridge+field*east*8.8+gauss(x,z,-39,-241,41)*13
+      +gauss(x,z,-26,127,31)*5+rough-4*smoothstep(94,186,z)-6.2*east*(1-field);
+    const cliffs=Math.min(1,west*north+.75*gauss(x,z,1,123,41)+.54*field);
+    const beach=lerp(9,3,cliffs);
+    const upland=lerp(land,terrace(land),.38+.52*cliffs);
+    return lerp(Math.min(1.85,d*.29),Math.max(1.9,upland),smoothstep(beach-2,beach+lerp(21,5,cliffs),d));
   }
-  for (const area of areas) {
-    area.y = zones.find((zone) => zone.x === area.x && zone.z === area.z).height;
-  }
-  const pathBounds = paths.map((path) => {
-    const xs = path.map((p) => p.x);
-    const zs = path.map((p) => p.z);
-    return { minX: Math.min(...xs) - 8, maxX: Math.max(...xs) + 8, minZ: Math.min(...zs) - 8, maxZ: Math.max(...zs) + 8 };
-  });
 
   const gardenArea = areas.find((a) => a.id === "garden");
   const gardenScale = 1.25;
@@ -195,25 +67,24 @@ export function createTerrain() {
       const index = j * GRID + i;
       const x = -half + i * cell;
       const z = -half + j * cell;
-      const r = raw[index];
-      let distance = Infinity;
-      for (let n = 0; n < paths.length; n++) {
-        const bounds = pathBounds[n];
-        if (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ) continue;
-        const path = paths[n];
-        for (let p = 0; p < path.length - 1; p++) {
-          distance = Math.min(distance, distanceToSegment(x, z, path[p].x, path[p].z, path[p + 1].x, path[p + 1].z));
+      const distance=road.gap[index];
+      const onPath=1-smoothstep(2.55,4.25,distance);
+      let h=landscape(x,z,shore[index]);
+      if(channels.gap[index]<15) {
+        // At a sharp drop the grid interpolates over the lip. Recess the
+        // bed there to keep rock from poking through the moving curtain.
+        const drop=Math.abs(channels.level[index+GRID]-channels.level[index-GRID]);
+        const recess=smoothstep(1,4,drop)*(1-smoothstep(3.5,6,channels.gap[index]));
+        h=carveWater(h,channels.gap[index],channels.level[index]-recess*1.8);
+      }
+      if(distance<17) h=lerp(h,road.level[index],1-smoothstep(4.85,17,distance));
+      for(const zone of zones){
+        const d2=(x-zone.x)**2+(z-zone.z)**2;
+        if(d2<(zone.radius+zone.fade)**2){
+          h=lerp(h,zone.height,1-smoothstep(zone.radius,zone.radius+zone.fade,Math.sqrt(d2)));
         }
       }
-      const onPath = r > 0.4 ? 1 - smoothstep(1.8, 3.6, distance) : 0;
-      const roadBlend = 1 - smoothstep(4.5, 10.0, distance);
-      let h = lerp(terrace(r), r, r > 0.4 ? roadBlend : 0);
-      for (const zone of zones) {
-        const d = Math.hypot(x - zone.x, z - zone.z);
-        const w = 1 - smoothstep(zone.radius, zone.radius + zone.fade, d);
-        h = lerp(h, zone.height, w);
-      }
-      if (gardenArea) {
+      if (gardenArea && Math.abs(x-gardenArea.x)<35 && Math.abs(z-gardenArea.z)<35) {
         const gdx = (x - gardenArea.x) / gardenScale;
         const gdz = (z - gardenArea.z) / gardenScale;
         const lx = gdx * gardenCos - gdz * gardenSin;
@@ -243,6 +114,7 @@ export function createTerrain() {
   }
 
   const heightAtIndex = (i, j) => heights[Math.min(GRID - 1, Math.max(0, j)) * GRID + Math.min(GRID - 1, Math.max(0, i))];
+  const normals = new Float32Array(3*count);
   const grass = new Float32Array(count);
   const slope = new Float32Array(count);
   for (let j = 0; j < GRID; j++) {
@@ -251,6 +123,10 @@ export function createTerrain() {
       const nx = (heightAtIndex(i - 1, j) - heightAtIndex(i + 1, j)) / (2 * cell);
       const nz = (heightAtIndex(i, j - 1) - heightAtIndex(i, j + 1)) / (2 * cell);
       const ny = 1 / Math.hypot(nx, 1, nz);
+      // Reuse the centered gradient at tile edges, including on the coast.
+      normals[index*3] = nx*ny;
+      normals[index*3+1] = ny;
+      normals[index*3+2] = nz*ny;
       slope[index] = 1 - ny;
       const x = -half + i * cell;
       const z = -half + j * cell;
@@ -260,6 +136,7 @@ export function createTerrain() {
       for (const area of areas) {
         pad = Math.max(pad, 1 - smoothstep(area.radius - 0.5, area.radius + 0.6, Math.hypot(x - area.x, z - area.z)));
       }
+      if (channels.gap[index]<5.6) pad=1;
       grass[index] = Math.min(1, smoothstep(BEACH_TOP - 0.1, BEACH_TOP + 0.7, h) * (1 - smoothstep(0.18, 0.32, slope[index])) * (1 - pathMask[index]) * (1 - pad) * patch);
     }
   }
@@ -315,27 +192,8 @@ export function createTerrain() {
       positions[index * 3 + 2] = -half + j * cell;
     }
   }
-  const indices = new Uint32Array((GRID - 1) * (GRID - 1) * 6);
-  let k = 0;
-  for (let j = 0; j < GRID - 1; j++) {
-    for (let i = 0; i < GRID - 1; i++) {
-      const a = j * GRID + i;
-      const b = a + 1;
-      const c = a + GRID;
-      const d = c + 1;
-      indices[k++] = a;
-      indices[k++] = c;
-      indices[k++] = b;
-      indices[k++] = b;
-      indices[k++] = c;
-      indices[k++] = d;
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
+  const positionAttribute=new THREE.BufferAttribute(positions,3);
+  const normalAttribute=new THREE.BufferAttribute(normals,3);
 
   const material = createStylizedMaterial({
     fragmentMain: /* glsl */ `
@@ -345,7 +203,7 @@ export function createTerrain() {
       float edgeNoise = snoise(xz * 0.35) * 0.08;
       vec3 sand = mix(uSandWet, uSand, smoothstep(0.1, 1.0, h));
       sand *= 0.97 + 0.05 * snoise(xz * vec2(0.5, 1.3));
-      float strata = smoothstep(0.46, 0.54, fract(h * 0.55 + snoise(xz * 0.05) * 0.3));
+      float strata = smoothstep(0.46, 0.54, fract(h * 0.16 + snoise(xz * 0.05) * 0.3));
       vec3 rock = mix(uRockDark, uRock, strata);
       float highland = smoothstep(1.9, 2.6, h + edgeNoise * 4.0);
       vec3 base = mix(sand, mix(uDirt, rock, 0.55), highland);
@@ -353,14 +211,40 @@ export function createTerrain() {
       float dirt = smoothstep(0.4, 0.5, data.b + edgeNoise);
       base = mix(base, uDirt * (0.95 + 0.07 * snoise(xz * 0.45)), dirt);
       float rockMix = (1.0 - smoothstep(0.72, 0.78, normal.y + edgeNoise)) * highland;
+      rock = mix(rock,vec3(.56,.295,.165)*(.85+.21*strata),smoothstep(13.,34.,h));
       base = mix(base, rock, rockMix);
       outColor = stylize(base, normal, vWorldPosition, 0.0, shadowMask);
     `,
   });
 
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  mesh.castShadow = true;
+  // Share normals at the seams. Only visible patches submit triangles, and
+  // the water shader can read sea-floor depth without drawing submerged tiles.
+  const mesh=new THREE.Group();
+  mesh.name="Lumen Isle";
+  const block=80;
+  for(let j=0;j<GRID-1;j+=block)for(let i=0;i<GRID-1;i+=block){
+    const faces=[];
+    let min=Infinity,max=-Infinity;
+    for(let z=j;z<j+block;z++)for(let x=i;x<i+block;x++){
+      const a=z*GRID+x,b=a+1,c=a+GRID,d=c+1;
+      const high=Math.max(heights[a],heights[b],heights[c],heights[d]);
+      if(high<-.35) continue;
+      min=Math.min(min,heights[a],heights[b],heights[c],heights[d]);
+      max=Math.max(max,high);
+      faces.push(a,c,b,b,c,d);
+    }
+    if(!faces.length)continue;
+    const tile=new THREE.BufferGeometry();
+    tile.setAttribute("position",positionAttribute);
+    tile.setAttribute("normal",normalAttribute);
+    tile.setIndex(faces);
+    tile.boundingBox=new THREE.Box3(new THREE.Vector3(i*cell-half,min,j*cell-half),
+      new THREE.Vector3((i+block)*cell-half,max,(j+block)*cell-half));
+    tile.boundingSphere=tile.boundingBox.getBoundingSphere(new THREE.Sphere());
+    const patch=new THREE.Mesh(tile,material);
+    patch.receiveShadow=patch.castShadow=true;
+    mesh.add(patch);
+  }
 
   return {
     mesh,
@@ -370,6 +254,8 @@ export function createTerrain() {
     pathAt,
     slopeAt,
     gradientAt,
-    features: { spawn, lighthouse, dock, mountain, paths, areas, bridge },
+    features,
+    streamAt: (x,z)=>sample(channels.gap,x,z)<6,
+    waterAt: (x,z)=>sample(channels.gap,x,z)<5.75 ? Math.max(0,sample(channels.level,x,z)) : 0,
   };
 }

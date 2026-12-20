@@ -1,0 +1,33 @@
+.lumen-entry #intro, .mapping :is(#hud,.mobile-controls),.lumen-chart[hidden]{display:none!important}
+#minimap{pointer-events:auto;cursor:pointer}
+.lumen-chart{
+ position:fixed;inset:0;color:#fff2c9;z-index:33;overflow:hidden;user-select:none;
+ font-family:Georgia,serif;
+ background:radial-gradient(ellipse at center,transparent 53%,#00284881),linear-gradient(#00234577,transparent 22%,transparent 78%,#0023455e);
+}
+.lumen-chart::before{content:"";position:absolute;inset:13px;border:1px solid #ffe1a9a1;outline:1px solid #ffe1a95e;outline-offset:4px;pointer-events:none}
+.lumen-chart header{position:absolute;left:3.8%;top:5.5%;text-shadow:0 2px 9px #00264585}
+.lumen-chart small{font:900 11px Nunito,sans-serif;letter-spacing:.2em}
+.lumen-chart h1{background:none;color:#fff1ca;font:italic bold clamp(27px,3.7vw,64px) Georgia,serif;margin:6px 0}
+.lumen-chart svg{position:absolute;width:clamp(74px,10vw,155px);top:4%;right:4%;filter:drop-shadow(0 2px 4px #09253477)}
+.lumen-chart footer{position:absolute;bottom:5%;left:4%;right:4%;display:flex;align-items:center;justify-content:space-between;font:800 15px Nunito,sans-serif;text-shadow:0 1px 5px #04273f}
+.lumen-chart button{cursor:pointer;color:#fff1c5;background:#103551ed;border:1px solid #ffdc93;border-radius:26px;padding:12px 19px;font:800 15px Nunito,sans-serif;box-shadow:0 4px 12px #001e344a}
+.lumen-chart .lumen-pin,.lumen-region,.lumen-here{position:absolute;transform:translate(-50%,-50%);white-space:nowrap}
+.lumen-chart .lumen-pin{padding:4px 12px 4px 4px;display:flex;align-items:center;gap:6px;background:#fff2d2;color:#1a3546;font:700 clamp(13px,1.14vw,19px) Georgia,serif;transform:translate(-50%,-145%);border-color:#a97842}
+.lumen-pin b{display:grid;place-items:center;width:24px;height:24px;background:#1a3546;color:#fff2ce;border-radius:50%;font:900 13px Nunito,sans-serif}
+.lumen-chart button:hover,.lumen-chart button:focus-visible{color:#122e42;background:#ffca6c}
+.lumen-region{font:italic bold clamp(14px,1.32vw,21px) Georgia,serif;text-shadow:0 1px 4px #152e33,0 0 12px #001a2c;pointer-events:none}
+.lumen-here{width:13px;height:13px;border-radius:50%;background:#ff5541;border:2px solid white;box-shadow:0 0 0 5px #fa603768;pointer-events:none}
+@media(max-width:800px),(max-height:560px){
+ .lumen-region{display:none}.lumen-chart .lumen-pin{font-size:12px;gap:3px;padding:3px 6px 3px 3px;transform:translate(-50%,-112%)}
+ .lumen-pin b{width:18px;height:18px;font-size:11px}
+ .lumen-chart header{left:6%}.lumen-chart footer{flex-direction:column;gap:8px;font-size:13px}
+ .lumen-chart footer button{font-size:13px;padding:10px 15px}
+}
+@media(max-width:560px){
+ .lumen-chart .lumen-pin{min-height:34px}
+ .lumen-pin[data-area="garden"]{transform:translate(-64%,10%)}
+ .lumen-pin[data-area="market"]{transform:translate(-50%,10%)}
+ .lumen-pin[data-area="isle"]{transform:translate(-50%,-122%)}
+}
+@media(max-height:560px){.lumen-chart footer{align-items:flex-end}.lumen-chart footer span,.lumen-chart small{display:none}.lumen-chart h1{font-size:23px}}

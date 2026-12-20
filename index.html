@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tatsat's Resume</title>
     <script>
-      if (new URLSearchParams(location.search).has("postoffice")) document.documentElement.classList.add("post-entry");
+      if (new URLSearchParams(location.search).has("lumen")) document.documentElement.classList.add("lumen-entry");
+      else if (new URLSearchParams(location.search).has("postoffice")) document.documentElement.classList.add("post-entry");
       else if (new URLSearchParams(location.search).has("temple")) document.documentElement.classList.add("temple-entry");
       else if (new URLSearchParams(location.search).has("arcade")) document.documentElement.classList.add("arcade-entry");
       else if (new URLSearchParams(location.search).has("godstorm")) document.documentElement.classList.add("storm-entry");
@@ -99,7 +100,7 @@
             <div class="menu-page" data-page="guide">
               <p class="menu-section-title">How to Play</p>
               <ul class="menu-list menu-list-guide">
-                <li><span>Explore</span><em>Drive the island and visit the colored landmarks on the minimap.</em></li>
+                <li><span>Explore</span><em>Press M or tap the minimap to explore The Lumen Isle. Fly west to the waterfalls for Godstorm.</em></li>
                 <li><span><kbd>E</kbd> / Click</span><em>Talk, open links, or enter a hall when a prompt appears.</em></li>
                 <li><span>Halls</span><em>Walk with WASD. Shift sprints. Space jumps.</em></li>
                 <li><span><kbd>Esc</kbd></span><em>Leave a sanctuary or arcade and return to the island.</em></li>

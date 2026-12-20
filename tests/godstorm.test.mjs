@@ -21,17 +21,18 @@ const frame=(battle,count,input={})=>{
 test("the original UFO reaches the cloud by climbing and flying from spawn",async()=>{
   const {spawn}=terrain.features;
   const vehicle=await createVehicle({
-    spawn:{x:spawn.x+2,z:spawn.z+5},heading:Math.PI,groundHeight:terrain.heightAt,terrain,
+    spawn:{x:spawn.x,z:spawn.z+5},heading:Math.PI,groundHeight:terrain.heightAt,terrain,
     colliders:[],particles:{emit(){}},
   });
-  const move=(n,input)=>{for(let i=0;i<n;i++)vehicle.update(1/60,input,{heading:Math.PI});};
+  const heading=Math.atan2(GATE.x-vehicle.position.x,GATE.z-vehicle.position.z);
+  const move=(n,input)=>{for(let i=0;i<n;i++)vehicle.update(1/60,input,{heading});};
   assert.equal(inCloud(vehicle.position),false);
   assert.equal(vehicle.cycleRide().id,"ufo");
   assert.equal(inCloud(vehicle.position),false);
-  move(85,{jump:true});
+  move(115,{jump:true});
   move(25,{});
   assert.equal(inCloud(vehicle.position),false);
-  move(76,{forward:true});
+  move(790,{forward:true});
   assert.equal(inCloud(vehicle.position),true);
   assert.equal(inCloud({...GATE,y:terrain.heightAt(GATE.x,GATE.z)}),false);
   assert.equal(inCloud({...GATE,z:GATE.z+25}),false);

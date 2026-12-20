@@ -27,8 +27,13 @@ Inspired by [Bruno Simon](https://bruno-simon.com). Built with Three.js, Vite, a
 
 ## What's in the world
 
-### The island
-- Stylized terrain, roads, docks, lighthouse, bridges, grass, water, and a day → dusk → night → dawn cycle
+### The Lumen Isle
+
+The island spans a 700 × 700 world. Open the live atlas with **M**, tap the minimap or start at `/?lumen`. Choose a landmark to travel there. **M** or **Esc** closes the atlas in place.
+
+- The central village surrounds the Celestial Post Office. The mountain pass climbs to the Temple in the northwest, with a branch to the western falls.
+- Cross the river to reach the Northern Fields and Lotus Garden. Follow the southern road to Market Row, the harbour and the lighthouse.
+- The atlas and driving surface share the same terrain. Edit shoreline loops, graded road knots and destinations in `src/world/layout.js`. North is negative Z. Run `node --test tests/lumen.test.mjs` to check the approaches.
 - Giant knockable letters that spell **FRAMEWORK** near spawn
 - Colored landmarks on the minimap so you always know where you are
 - Speed chip, arrival toasts, dialogue prompts, and an Island Menu with controls + music
@@ -86,7 +91,7 @@ Personal bests are saved in the browser and appear on the rear wall, in the list
 <details>
 <summary>Hidden encounter and controls</summary>
 
-From spawn, switch to the UFO with **V**, rise with **Space** and fly forward with **W** into the dark cloud with a lightning emblem. The `?godstorm` link starts the UFO at the right altitude, facing the cloud.
+Switch to the UFO with **V**, rise with **Space** and fly west from the central village to the dark cloud with a lightning emblem above the falls. The `?godstorm` link starts the UFO at the right altitude, facing the cloud.
 
 The cloud takes Zeus through three dimensions. Fight Atlas in the Gilded Heights, Rime on the Aurora Shelf, then Cinder in the Ember Caldera. Atlas waits for your first move. Press **Enter** to skip cinematics and realm transitions. Reduced motion skips them automatically.
 

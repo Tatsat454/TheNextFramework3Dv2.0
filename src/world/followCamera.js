@@ -9,10 +9,10 @@ export function createFollowCamera(camera, domElement) {
   const shakeOffset = new THREE.Vector3();
   const state = {
     theta: 0.62,
-    phi: 0.96,
+    phi: 1.25,
     radius: 26,
     targetTheta: 0.62,
-    targetPhi: 0.96,
+    targetPhi: 1.25,
     targetRadius: 26,
     chase: false,
     chaseTheta: 0,
@@ -100,8 +100,8 @@ export function createFollowCamera(camera, domElement) {
     exitIndoor() {
       state.targetRadius = 26;
       state.radius = 26;
-      state.targetPhi = 0.96;
-      state.phi = 0.96;
+      state.targetPhi = 1.25;
+      state.phi = 1.25;
     },
     nudgeYaw(delta) {
       state.targetTheta += delta;
@@ -195,7 +195,7 @@ export function createFollowCamera(camera, domElement) {
       state.viewTheta = theta;
       offset.setFromSphericalCoords(radius, phi, theta);
       camera.position.copy(smoothedFocus).add(offset);
-      if (options.soar && options.groundHeight) {
+      if (!options.indoor && options.groundHeight) {
         const floor = options.groundHeight(camera.position.x,camera.position.z);
         camera.position.y = Math.max(camera.position.y, floor + 1.3);
       } else if (options.temple) {

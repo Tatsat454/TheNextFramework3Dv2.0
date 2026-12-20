@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { BEACH_TOP } from "./terrain.js";
+import { BEACH_TOP, WORLD_SIZE } from "./terrain.js";
 import {
   createEmissiveMaterial,
   createSolidMaterial,
@@ -39,8 +39,8 @@ function createRocks({ terrain, random, colliders, avoid }) {
     rocks.some((r) => Math.hypot(x - r.x, z - r.z) < (r.scale + scale) * 1.45 + 0.8);
 
   for (let attempt = 0; attempt < 30000 && rocks.length < 520; attempt++) {
-    const x = (random() - 0.5) * 370;
-    const z = (random() - 0.5) * 370;
+    const x = (random() - 0.5) * WORLD_SIZE;
+    const z = (random() - 0.5) * WORLD_SIZE;
     const h = terrain.heightAt(x, z);
     if (blocked(x, z, 2.0) || terrain.pathAt(x, z) > 0.02) continue;
     const slope = terrain.slopeAt(x, z);
@@ -229,12 +229,13 @@ function createLanterns(paths, heightAt, colliders, keepOut) {
         const x = a.x + (b.x - a.x) * t;
         const z = a.z + (b.z - a.z) * t;
         const side = posts.length % 2 === 0 ? 1 : -1;
-        const nx = (-(b.z - a.z) / segment) * 3.1 * side;
-        const nz = ((b.x - a.x) / segment) * 3.1 * side;
+        const nx = (-(b.z - a.z) / segment) * 4.55 * side;
+        const nz = ((b.x - a.x) / segment) * 4.55 * side;
         const px = x + nx;
         const pz = z + nz;
         const py = heightAt(px, pz);
-        const blocked = keepOut.some((zone) => Math.hypot(px - zone.x, pz - zone.z) < zone.radius);
+        const blocked = keepOut.some((zone) => Math.hypot(px - zone.x, pz - zone.z) < zone.radius)
+          || paths.some(other=>other!==path && other.some(p=>(p.x-px)**2+(p.z-pz)**2<20));
         if (py > 0.8 && !blocked) posts.push(new THREE.Vector3(px, py, pz));
         travelled += 15;
       }
@@ -327,8 +328,8 @@ function createClouds(random) {
     }
     const mesh = new THREE.Mesh(flatten(mergeGeometries(puffs)), material);
     const angle = random() * Math.PI * 2;
-    const distance = 40 + random() * 260;
-    mesh.position.set(Math.cos(angle) * distance, 78 + random() * 26, Math.sin(angle) * distance);
+    const distance = 50 + random() * 320;
+    mesh.position.set(Math.cos(angle) * distance, 96 + random() * 38, Math.sin(angle) * distance);
     mesh.rotation.y = random() * Math.PI;
     mesh.scale.setScalar(1.2 + random() * 1.1);
     clouds.push({ mesh, speed: 1.2 + random() * 1.8 });
@@ -369,7 +370,7 @@ function createBirds(center, random) {
       left,
       right,
       radius: 18 + random() * 22,
-      height: 30 + random() * 10,
+      height: 54 + random() * 10,
       speed: 0.18 + random() * 0.12,
       phase: random() * Math.PI * 2,
     });
@@ -424,7 +425,7 @@ export function createProps({ terrain, random, colliders, avoid }) {
 
   return {
     group,
-    surfaces,
+    surfaces, clouds:clouds.group, glows,
     update(dt, time, night) {
       lighthouse.update(time, night);
       clouds.update(dt);

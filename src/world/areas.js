@@ -715,8 +715,8 @@ function createBridge(bridge, heightAt, colliders) {
   const length = Math.hypot(dx, dz);
   const ux = dx / length;
   const uz = dz / length;
-  const width = 5;
-  const arch = Math.min(5, length * 0.09);
+  const width = 7.8;
+  const arch = Math.min(2, length * .044);
   const deck = (t) => ya + (yb - ya) * t + Math.sin(Math.PI * t) * arch;
   const angle = Math.atan2(ux, uz);
   const group = new THREE.Group();
@@ -828,6 +828,7 @@ export async function createAreas({ terrain, colliders, particles, camera }) {
     dungeonGroup,
     surfaces,
     areas: features.areas,
+    beacons: built.map(({beacon})=>beacon.mesh),
     isInsideDungeon() {
       return built.some(({ decor }) => decor?.isInsideDungeon?.());
     },

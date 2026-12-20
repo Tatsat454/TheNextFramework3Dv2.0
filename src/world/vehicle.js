@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { WORLD_SIZE } from "./layout.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createEmissiveMaterial, createSolidMaterial, shared } from "./shading.js";
 import { damp, dampAngle } from "./noise.js";
@@ -8,7 +9,7 @@ const HALF_LENGTH = 1.35;
 const HALF_WIDTH = 0.95;
 const CAR_RADIUS = 1.35;
 const GRAVITY = 34;
-const WORLD_LIMIT = 198;
+const WORLD_LIMIT = WORLD_SIZE / 2 - 3;
 
 function buildCar() {
   const root = new THREE.Group();
@@ -135,7 +136,7 @@ function buildCar() {
 
 const BOOST_COOLDOWN = 2.4;
 const FLY_HOVER = 9;
-const FLY_CEILING = 78;
+const FLY_CEILING = 126;
 const FLY_CLEARANCE = 1.6;
 
 function buildUfo() {
@@ -310,7 +311,7 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
     ufo.holder.visible = ride.id === "ufo";
     const ground = groundHeight(position.x, position.z);
     if (ride.id === "ufo") {
-      position.y = Math.max(position.y, ground + FLY_HOVER);
+      position.y = Math.max(position.y, Math.max(waterLevel(),ground) + FLY_HOVER);
       state.grounded = false;
       state.airspeed = 0;
       state.vy = 0;
@@ -365,9 +366,11 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
     boostWait: 0,
   };
 
+  const waterLevel = () => terrain.waterAt?.(position.x,position.z) ?? 0;
   const respawn = (x, z, h) => {
-    const lift = flying() ? FLY_HOVER : 2.5;
-    position.set(x, groundHeight(x, z) + lift, z);
+    const ground = groundHeight(x,z);
+    const y = flying() ? Math.max(terrain.waterAt?.(x,z) ?? 0,ground)+FLY_HOVER : ground+2.5;
+    position.set(x,y,z);
     velocity.set(0, 0);
     state.vy = 0;
     state.boostWait = 0;
@@ -410,12 +413,13 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
   };
 
   const splash = (strength) => {
+    const surface = waterLevel();
     const count = Math.round(4 + strength * 6);
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 1.5 + Math.random() * 2.5 * strength;
       particles.emit({
-        position: new THREE.Vector3(position.x, 0.1, position.z),
+        position: new THREE.Vector3(position.x, surface+0.1, position.z),
         velocity: new THREE.Vector3(Math.cos(angle) * speed + velocity.x * 0.3, 4 + Math.random() * 4 * strength, Math.sin(angle) * speed + velocity.y * 0.3),
         color: "#e9fbff",
         size: 0.45 + Math.random() * 0.4,
@@ -556,7 +560,7 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
 
     let nextX = position.x + vx * dt;
     let nextZ = position.z + vz * dt;
-    const limit = Math.hypot(nextX, nextZ);
+    const limit = Math.max(Math.abs(nextX),Math.abs(nextZ));
     if (limit > WORLD_LIMIT) {
       const scale = WORLD_LIMIT / limit;
       nextX *= scale;
@@ -568,7 +572,7 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
     position.z = nextZ;
     position.y += state.vy * dt;
 
-    const floor = groundHeight(position.x, position.z) + FLY_CLEARANCE;
+    const floor = Math.max(waterLevel(),groundHeight(position.x, position.z)) + FLY_CLEARANCE;
     if (position.y < floor) {
       position.y = floor;
       if (state.vy < 0) state.vy = 0;
@@ -592,7 +596,7 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
     state.bodyPitch = posePitch;
     state.bodyRoll = poseRoll;
 
-    if (position.y > floor + 2) {
+    if (position.y > floor + 2 && floor > FLY_CLEARANCE + .25 && !terrain.streamAt?.(position.x,position.z)) {
       safe.x = position.x;
       safe.z = position.z;
       safe.heading = state.heading;
@@ -720,7 +724,7 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
       }
     }
 
-    const limit = Math.hypot(nextX, nextZ);
+    const limit = Math.max(Math.abs(nextX),Math.abs(nextZ));
     if (limit > WORLD_LIMIT) {
       nextX *= WORLD_LIMIT / limit;
       nextZ *= WORLD_LIMIT / limit;
@@ -762,9 +766,10 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
     }
     state.jumpLatch = input.jump;
 
-    const waterDepth = -ground;
+    const surface = waterLevel();
+    const waterDepth = surface - ground;
     const wasInWater = state.inWater;
-    state.inWater = position.y < 0.35 && waterDepth > 0.15;
+    state.inWater = position.y < surface + 0.35 && waterDepth > 0.15;
     if (state.inWater) {
       velocity.multiplyScalar(Math.exp(-(1.2 + waterDepth * 1.6) * dt));
       if (!wasInWater) splash(Math.min(2, velocity.length() / 10 + 0.4));

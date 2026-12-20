@@ -76,7 +76,7 @@ export function createMinimap({ canvas, terrain, areas }) {
     for (let i = 0; i < resolution; i++) {
       // Canvas Y grows down; world −Z (temple / "north") maps to the top of the map.
       const x = midX + ((i + 0.5) / resolution - 0.5) * side;
-      const z = midZ - ((j + 0.5) / resolution - 0.5) * side;
+      const z = midZ + ((j + 0.5) / resolution - 0.5) * side;
       const h = terrain.heightAt(x, z);
       if (h < 0.05) {
         color.copy(shallow).lerp(deep, Math.min(1, Math.max(0, -h) / 5));
@@ -108,7 +108,7 @@ export function createMinimap({ canvas, terrain, areas }) {
     baseCtx.beginPath();
     path.forEach((point, index) => {
       const px = ((point.x - midX) / side + 0.5) * resolution;
-      const py = ((midZ - point.z) / side + 0.5) * resolution;
+      const py = ((point.z - midZ) / side + 0.5) * resolution;
       if (index === 0) baseCtx.moveTo(px, py);
       else baseCtx.lineTo(px, py);
     });
@@ -117,18 +117,25 @@ export function createMinimap({ canvas, terrain, areas }) {
     baseCtx.stroke();
   }
 
+  for(const stream of [terrain.features.river,terrain.features.cascade]){
+    baseCtx.beginPath();
+    for(const p of stream) baseCtx.lineTo(((p.x-midX)/side+.5)*resolution,((p.z-midZ)/side+.5)*resolution);
+    baseCtx.strokeStyle="#6ecddf";
+    baseCtx.lineWidth=2.8;
+    baseCtx.stroke();
+  }
   if (terrain.features.bridge) {
     const a = terrain.features.bridge.a;
     const b = terrain.features.bridge.b;
     baseCtx.beginPath();
-    baseCtx.moveTo(((a.x - midX) / side + 0.5) * resolution, ((midZ - a.z) / side + 0.5) * resolution);
-    baseCtx.lineTo(((b.x - midX) / side + 0.5) * resolution, ((midZ - b.z) / side + 0.5) * resolution);
+    baseCtx.moveTo(((a.x - midX) / side + 0.5) * resolution, ((a.z - midZ) / side + 0.5) * resolution);
+    baseCtx.lineTo(((b.x - midX) / side + 0.5) * resolution, ((b.z - midZ) / side + 0.5) * resolution);
     baseCtx.strokeStyle = "rgba(180, 150, 120, 0.95)";
     baseCtx.lineWidth = Math.max(2.5, resolution * 0.01);
     baseCtx.stroke();
   }
 
-  const toMap = (x, z) => [((x - midX) / side + 0.5) * size, ((midZ - z) / side + 0.5) * size];
+  const toMap = (x, z) => [((x - midX) / side + 0.5) * size, ((z - midZ) / side + 0.5) * size];
 
   return {
     draw(car, heading, _viewTheta, currentArea) {
@@ -177,7 +184,7 @@ export function createMinimap({ canvas, terrain, areas }) {
       const [cx, cy] = toMap(car.x, car.z);
       // World forward (+Z when heading=0) points down on this north-up map.
       const fx = Math.sin(heading);
-      const fy = -Math.cos(heading);
+      const fy = Math.cos(heading);
       const s = 8 * ratio;
       ctx.beginPath();
       ctx.moveTo(cx + fx * s, cy + fy * s);

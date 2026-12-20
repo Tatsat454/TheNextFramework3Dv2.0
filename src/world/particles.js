@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { WORLD_SIZE } from "./layout.js";
 import { shared } from "./shading.js";
 
 export function createParticles(capacity = 1400) {
@@ -120,8 +121,8 @@ export function createFireflies({ terrain, random, count = 640 }) {
   const positions = [];
   const phases = [];
   for (let attempt = 0; attempt < count * 40 && positions.length / 3 < count; attempt++) {
-    const x = (random() - 0.5) * 360;
-    const z = (random() - 0.5) * 360;
+    const x = (random() - 0.5) * WORLD_SIZE;
+    const z = (random() - 0.5) * WORLD_SIZE;
     if (terrain.grassAt(x, z) < 0.5) continue;
     positions.push(x, terrain.heightAt(x, z) + 0.6 + random() * 2.2, z);
     phases.push(random() * Math.PI * 2);

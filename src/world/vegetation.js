@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createNoise2D, smoothstep } from "./noise.js";
-import { BEACH_TOP } from "./terrain.js";
+import { BEACH_TOP, WORLD_SIZE } from "./terrain.js";
 import { createStylizedMaterial, createTintedInstanceMaterial, flatten, setInstanceTints } from "./shading.js";
 
 function createLeafTexture(random) {
@@ -31,8 +31,8 @@ function createLeafTexture(random) {
 
 function createCrownGeometry(random) {
   const planes = [];
-  for (let i = 0; i < 70; i++) {
-    const plane = new THREE.PlaneGeometry(0.95, 0.95);
+  for (let i = 0; i < 34; i++) {
+    const plane = new THREE.PlaneGeometry(1.22, 1.22);
     const spherical = new THREE.Spherical(1 - Math.pow(random(), 3), Math.acos(2 * random() - 1), random() * Math.PI * 2);
     const center = new THREE.Vector3().setFromSpherical(spherical);
     plane.rotateZ(random() * Math.PI * 2);
@@ -76,27 +76,27 @@ export function createVegetation({ terrain, random, colliders, avoid }) {
 
   const trees = [];
   const pines = [];
-  for (let attempt = 0; attempt < 30000 && trees.length + pines.length < 520; attempt++) {
-    const x = (random() - 0.5) * 360;
-    const z = (random() - 0.5) * 360;
+  for (let attempt = 0; attempt < 30000 && trees.length + pines.length < 1150; attempt++) {
+    const x = (random() - 0.5) * WORLD_SIZE;
+    const z = (random() - 0.5) * WORLD_SIZE;
     const h = terrain.heightAt(x, z);
     if (h < BEACH_TOP + 0.5 || terrain.grassAt(x, z) < 0.6 || terrain.pathAt(x, z) > 0.02) continue;
     if (terrain.slopeAt(x, z) > 0.12 || blocked(x, z)) continue;
     const density = smoothstep(-0.15, 0.45, forestNoise(x * 0.028, z * 0.028));
     if (random() > density) continue;
-    if (tooClose(x, z, 3.4)) continue;
-    const scale = 0.8 + random() * 0.55;
+    if (tooClose(x, z, 4.4)) continue;
+    const scale = .95 + random() * .88;
     const entry = { x, z, y: h, scale, rotation: random() * Math.PI * 2 };
     placed.push(entry);
-    if (h > 11 || random() < 0.22) pines.push(entry);
+    if (h > 17 || random() < 0.2) pines.push(entry);
     else trees.push(entry);
     colliders.push({ x, z, radius: 0.55 * scale });
   }
 
   const bushes = [];
-  for (let attempt = 0; attempt < 20000 && bushes.length < 680; attempt++) {
-    const x = (random() - 0.5) * 360;
-    const z = (random() - 0.5) * 360;
+  for (let attempt = 0; attempt < 20000 && bushes.length < 980; attempt++) {
+    const x = (random() - 0.5) * WORLD_SIZE;
+    const z = (random() - 0.5) * WORLD_SIZE;
     const h = terrain.heightAt(x, z);
     if (h < BEACH_TOP + 0.3 || terrain.grassAt(x, z) < 0.45 || terrain.pathAt(x, z) > 0.2) continue;
     if (terrain.slopeAt(x, z) > 0.2 || blocked(x, z)) continue;

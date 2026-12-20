@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { createStylizedMaterial } from "./shading.js";
 
 export function createWater() {
-  const geometry = new THREE.PlaneGeometry(1600, 1600, 1, 1);
+  const geometry = new THREE.PlaneGeometry(3600, 3600, 1, 1);
   geometry.rotateX(-Math.PI / 2);
 
   const material = createStylizedMaterial({

@@ -69,9 +69,9 @@ test("the touch stick supports fine movement and the vertical ceiling and floor 
   const v=await aircraft();
   const d=fly(v,{steerAxis:.4,throttleAxis:.3},Math.PI);
   assert.ok(d.x>4 && d.x<7 && d.z<-3 && d.z>-5);
-  fly(v,{jump:true},Math.PI,240);
-  assert.equal(v.position.y,78);
-  fly(v,{down:true},Math.PI,480);
+  fly(v,{jump:true},Math.PI,480);
+  assert.equal(v.position.y,126);
+  fly(v,{down:true},Math.PI,610);
   assert.ok(Math.abs(v.position.y-terrain.heightAt(v.position.x,v.position.z)-1.6)<.001);
 });
 
