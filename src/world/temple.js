@@ -1,3 +1,4 @@
+import { makeBellmanPlaque, keepTaxiTrim } from "./observatory/bellman.js";
 import { buildObservatory, obstructs } from "./observatory.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -55,7 +56,7 @@ const STATUE_DEFS = [
     file: "/statue-bellman.glb",
     label: "Taxi DDC",
     name: "DDC Taxi Driver · Bellman Equation",
-    bio: "Dynamic discrete choice model on 83K+ NYC taxi trips solving the Bellman equation V(s) = max [R(s,a) + γ Σ P(s'|s,a)V(s')] for driver routing.",
+    bio: "Dynamic discrete choice model on 83K+ NYC taxi trips solving the Bellman equation V(s) = maxₐ [R(s,a) + γ Σₛ′ P(s′|s,a)V(s′)] for driver routing.",
     url: "https://drive.google.com/file/d/12_YDLHcJTAI3FRRCVqYile0xuvCYIPNO/view",
     color: "#d9b0ff",
     x: 0.0,
@@ -269,12 +270,14 @@ export function createTempleOfTribulations(area, _heightAt, colliders, assets, o
     dungeonGroup.add(holder);
 
     const floatingParts = [];
+    let plaque=null;
     const template = assets?.statues?.[def.id];
     if (template) {
       const statueScene = template.clone(true);
       statueScene.traverse((child) => {
         if (!child.isMesh) return;
         child.geometry = flatten(child.geometry.clone());
+        if(child.name==="Statue_Glow_Equation") keepTaxiTrim(child.geometry);
         child.material = resolveStatueMaterial(child.name);
         child.castShadow = true;
         child.receiveShadow = true;
@@ -286,6 +289,13 @@ export function createTempleOfTribulations(area, _heightAt, colliders, assets, o
         }
       });
       holder.add(statueScene);
+      if(def.id==="bellman"){
+        plaque=makeBellmanPlaque();
+        plaque.renderOrder=10;
+        plaque.userData.statueId=def.id;
+        holder.add(plaque);
+        clickableMeshes.push(plaque);
+      }
     }
 
     const aura = createPortalRing(def.color, 1.25);
@@ -298,6 +308,7 @@ export function createTempleOfTribulations(area, _heightAt, colliders, assets, o
       ...def,
       holder,
       floatingParts,
+      plaque,
       aura: aura.torus,
       y: floorY + 1.5,
       near: false,
@@ -571,6 +582,7 @@ export function createTempleOfTribulations(area, _heightAt, colliders, assets, o
       }
       for (const statue of interactiveStatues) {
         statue.near = statue === nearest;
+        if(statue.plaque) statue.plaque.material.depthTest=!statue.near || surveying;
         if (statue !== nearest) statue.fired = false;
       }
 

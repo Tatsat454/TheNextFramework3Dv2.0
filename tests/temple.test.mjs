@@ -135,3 +135,18 @@ test("a cutaway only applies between the visitor and the camera", () => {
     assert.equal(obstructs(new THREE.Vector3(x,y,z),player,0,0,2.1,5.3),blocked);
   }
 });
+
+test("Bellman replacement removes the baked glyphs and retains the luminous taxi trim",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const {GLTFLoader}=await import("three/addons/loaders/GLTFLoader.js");
+  const {keepTaxiTrim}=await import("../src/world/observatory/bellman.js");
+  const file=await readFile(new URL("../public/statue-bellman.glb",import.meta.url));
+  const {scene}=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.length),"");
+  const geo=scene.getObjectByName("Statue_Glow_Equation").geometry.toNonIndexed();
+  const p=geo.attributes.position;
+  const before=Array.from({length:p.count},(_,i)=>p.getY(i));
+  keepTaxiTrim(geo);
+  assert.ok(before.some(y=>y>3) && geo.index.count>0);
+  assert.equal(geo.index.count,before.filter(y=>y<2.35).length);
+  assert.ok(geo.index.array.every(i=>p.getY(i)<2.35));
+});

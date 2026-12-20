@@ -114,6 +114,7 @@ export function createTerrain() {
   }
 
   carveLake(GRID,heights,channels,features.lake);
+  carveLake(GRID,heights,channels,features.northLake);
 
   const heightAtIndex = (i, j) => heights[Math.min(GRID - 1, Math.max(0, j)) * GRID + Math.min(GRID - 1, Math.max(0, i))];
   const normals = new Float32Array(3*count);

@@ -66,24 +66,32 @@ test("the bridge crosses a carved river and both waterfall drops clear the rock"
   assert.ok(Math.abs(STORM_GATE.x-features.cascade.at(-1).x)<10);
 });
 
-test("the headwater lake has a level surface, dry banks and an open outlet",()=>{
-  const {lake,westRuns:[[outlet]]}=features;
-  const {x,z,y,radiusX,radiusZ}=lake;
-  assert.equal(outlet.y,y);
-  for(const [dx,dz] of [[0,0],[0,6],[0,-6],[9,0],[-9,0]]){
-    assert.equal(waterAt(x+dx,z+dz),y);
-    assert.ok(heightAt(x+dx,z+dz)<y);
-    assert.equal(terrain.grassAt(x+dx,z+dz),0);
-  }
-  for(const [dx,dz] of [[radiusX+4,0],[0,-radiusZ-4],[0,radiusZ+4]]){
-    assert.ok(heightAt(x+dx,z+dz)>y);
-    assert.equal(waterAt(x+dx,z+dz),0);
-  }
-  for(let px=x;px>=outlet.x;px-=.5){
-    assert.ok(Math.abs(waterAt(px,z)-y)<.04);
-    assert.ok(heightAt(px,z)<y-.5);
-  }
-});
+for(const [name,lake,outlet] of [
+  ["western",features.lake,features.westRuns[0][0]],
+  ["northeastern",features.northLake,features.river[0]],
+]){
+  test(`the ${name} lake has a level surface, dry banks and an open outlet`,()=>{
+    const {y,radiusX,radiusZ}=lake;
+    assert.equal(outlet.y,y);
+    assert.ok(lake.point(-radiusX-2,0).distanceTo(outlet)<.01);
+    for(const [u,v] of [[0,0],[0,6],[0,-6],[9,0],[-9,0]]){
+      const {x,z}=lake.point(u,v);
+      assert.ok(Math.abs(waterAt(x,z)-y)<.001);
+      assert.ok(heightAt(x,z)<y);
+      assert.equal(terrain.grassAt(x,z),0);
+    }
+    for(const [u,v] of [[radiusX+4,0],[0,-radiusZ-4],[0,radiusZ+4]]){
+      const {x,z}=lake.point(u,v);
+      assert.ok(heightAt(x,z)>y);
+      assert.equal(waterAt(x,z),0);
+    }
+    for(let u=0;u>=-radiusX-2;u-=.5){
+      const {x,z}=lake.point(u,0);
+      assert.ok(Math.abs(waterAt(x,z)-y)<.04);
+      assert.ok(heightAt(x,z)<y-.5);
+    }
+  });
+}
 
 test("western falls descend through a level pool and both channels open into the sea",()=>{
   const {cascade,westRuns:[spring,pool],river}=features;
@@ -117,7 +125,7 @@ test("river surfaces never fold back across the inside of a bend",()=>{
 test("UFO descent stops above the ocean and elevated river",async()=>{
   const v=await createVehicle({spawn:features.spawn,groundHeight:heightAt,terrain,colliders:[],particles:{emit(){}}});
   v.cycleRide();
-  for(const [x,z] of [[-324,305],[70,40],[features.lake.x,features.lake.z]]) {
+  for(const [x,z] of [[-324,305],[70,40],[features.lake.x,features.lake.z],[features.northLake.x,features.northLake.z]]) {
     v.teleport(x,z,Math.PI);
     for(let i=0;i<180;i++)v.update(1/60,{down:true},{heading:Math.PI});
     assert.ok(Math.abs(v.position.y-waterAt(x,z)-1.6)<.01);

@@ -13,25 +13,28 @@ function stream(group,run,lake=null){
   // the ledge starts exactly at the end of the horizontal water mesh.
   const path=run.slice();
   const mouth=path.at(-1).y<.01;
+  // Let the lake and river share their outlet row. Follow the bank with
+  // short strips so the corners cannot protrude through a downhill slope.
+  const rows=lake ? 16 : 0;
+  const widths=[];
   if(lake){
-    // Two extra rows on the same sheet meet the outlet without a seam.
-    const {x,y,z,radiusX}=lake;
-    path.unshift(vec(x+radiusX+5,y,z),vec(x-radiusX+2,y,z));
-  }else if(mouth){
-    const start=run[0], back=start.clone().sub(run[1]);
-    back.y=0;
-    path.unshift(start.clone().addScaledVector(back.normalize(),6));
+    const {radiusX:rx,radiusZ:rz}=lake;
+    for(let i=1;i<=rows;i++){
+      const t=i/rows;
+      path.unshift(lake.point((rx+2)*(2*t-1),0));
+      widths.unshift((rz+3.65)*Math.sqrt(4*t*(1-t))+.9);
+    }
   }
   const points=[],uv=[],triangles=[];
-  let length=lake ? run[0].x-path[0].x : 0;
+  let length=-path[0].distanceTo(run[0]);
   for(let i=0;i<path.length;i++){
     const p=path[i],prev=path[i-1]??p;
     // Span several samples so the inside of tight bends never doubles back.
     const ahead=path[Math.min(path.length-1,i+3)], behind=path[Math.max(0,i-3)];
     const next=i===0 ? path[1] : ahead;
     const lateral=vec(next.z-behind.z,0,behind.x-next.x).normalize();
-    if(lake && i<=2) lateral.set(0,0,1);
-    const halfWidth=lake && i<2 ? lake.radiusZ+5 : 5.75;
+    if(lake && i<=rows) lateral.set(-lake.dz,0,lake.dx);
+    const halfWidth=widths[i] ?? 5.75;
     if(i===path.length-1 && !mouth) lateral.set(1,0,0);
     length+=p.distanceTo(prev);
     const steps=8;
@@ -164,20 +167,22 @@ function buildings(group,terrain,colliders){
 }
 
 // Reuse the island's foliage, stone and stem batches. Keep the outlet clear.
-function lakeShore(terrain,put,colliders){
-  const {x,y,z}=terrain.features.lake;
-  const random=mulberry32(8602);
+function lakeShore(terrain,put,colliders,lake,seed){
+  const {y}=lake;
+  const random=mulberry32(seed);
   for(const [dx,dz,r] of [[-9,-7,1.32],[-7.6,-6.6,.64],[-10.4,-6.8,.55],
       [4,-9,.75],[5.2,-9.3,1.24],[12.8,-6,.84],[14,-4.7,1.65],[13,-3.4,.66],
       [11.7,4.6,.83],[-9,5,.94],[-8.4,6,.47]]){
-    const base=terrain.heightAt(x+dx,z+dz);
-    put("bloom",[x+dx,base+.13*r,z+dz],[1.16*r,.79*r,r],
+    const {x,z}=lake.point(dx,dz);
+    const base=terrain.heightAt(x,z);
+    put("bloom",[x,base+.13*r,z],[1.16*r,.79*r,r],
       r>1 ? "#848397" : "#a8a5ac",[.13,random()*TAU,.18]);
-    colliders.push({x:x+dx,z:z+dz,radius:r,height:base+r});
+    colliders.push({x,z,radius:r,height:base+r});
   }
   for(const [dx,dz] of [[-6,-8],[2,-9],[7,-8],[12,-7],[12,2],[11,5],[2,10],[-9,4]]){
     for(let i=0;i<9;i++){
-      const a=random()*TAU, px=x+dx+.83*Math.sin(a), pz=z+dz+.48*Math.cos(a);
+      const a=random()*TAU;
+      const {x:px,z:pz}=lake.point(dx+.83*Math.sin(a),dz+.48*Math.cos(a));
       const base=terrain.heightAt(px,pz), top=Math.max(y,base)+.45+random()*.6;
       if(i%3===0){
         put("log",[px,(top+base)/2,pz],[.032,top-base,.032],"#648737");
@@ -190,7 +195,8 @@ function lakeShore(terrain,put,colliders){
   }
   for(const [dx,dz] of [[-4,-6],[8,-5],[8,4],[-5,6]]){
     for(let i=0;i<6;i++){
-      const a=i*2.4, px=x+dx+Math.sin(a)*Math.sqrt(i)*.82, pz=z+dz+Math.cos(a)*Math.sqrt(i)*.82;
+      const a=i*2.4;
+      const {x:px,z:pz}=lake.point(dx+Math.sin(a)*Math.sqrt(i)*.82,dz+Math.cos(a)*Math.sqrt(i)*.82);
       const r=.38+random()*.21;
       put("bloom",[px,y+.095,pz],[r,.047,r*.85],i%2 ? "#67ae53" : "#36965f",[0,a,0]);
       if(i===0){
@@ -208,7 +214,7 @@ export function createIslandLife(terrain,colliders,avoid){
   const group=new T.Group();
   const rng=mulberry32(703);
   const {features:f,heightAt:h}=terrain;
-  stream(group,f.river);
+  stream(group,f.river,f.northLake);
   stream(group,f.westRuns[0],f.lake);
   stream(group,f.westRuns[1]);
   const rotors=buildings(group,terrain,colliders);
@@ -276,7 +282,8 @@ export function createIslandLife(terrain,colliders,avoid){
       put("leaf",[a,h(a,b)+.53,b],[.235,.19,.22],color);
     }
   }
-  lakeShore(terrain,put,colliders);
+  lakeShore(terrain,put,colliders,f.lake,8602);
+  lakeShore(terrain,put,colliders,f.northLake,1721);
   const shapes={log:new T.CylinderGeometry(.72,1,1,6),bloom:new T.DodecahedronGeometry(1),leaf:new T.OctahedronGeometry(1)};
   for(const [key,list] of batches){
     const geo=flatten(shapes[key]);

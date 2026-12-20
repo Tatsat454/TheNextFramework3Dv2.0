@@ -45,17 +45,37 @@ function route(knots){
   return curve.getSpacedPoints(Math.ceil(curve.getLength()/2.3));
 }
 
+// The positive longitudinal axis points upstream. Mirror the far bank on
+// the northern lake so the same shore details follow its reversed bays.
+function basin(center,outlet,mirror=1){
+  const {x,z}=center;
+  const span=Math.hypot(x-outlet.x,z-outlet.z);
+  const dx=(x-outlet.x)/span, dz=(z-outlet.z)/span;
+  return {
+    x,z,y:outlet.y,outlet,radiusX:span-2,radiusZ:10,dx,dz,mirror,
+    point(u,v){
+      return new T.Vector3(x+dx*u-dz*v*mirror,outlet.y,z+dz*u+dx*v*mirror);
+    },
+  };
+}
+
 export function landmarks(){
   const areas=AREAS.map(a=>{
     const [x,z]=a.approach;
     return {...a,y:a.height,direction:{x:-x,z:-z},entrance:{x:a.x+x*(a.radius+1),z:a.z+z*(a.radius+1)}};
   });
   const roads=Object.fromEntries(Object.entries(ROADS).map(([key,knots])=>[key,route(knots)]));
+  // Replace the first 16 units of the river with still water. Keep all
+  // downstream samples, including the bridge crossing, exactly in place.
+  const course=route(RIVER);
+  const source=course[0];
+  const river=course.slice(course.findIndex(p=>Math.hypot(p.x-source.x,p.z-source.z)>=15));
   return {
-    lake:{x:-144,z:-79,y:26.25,radiusX:14,radiusZ:10},
+    lake:basin({x:-144,z:-79},{x:-160,z:-79,y:26.25}),
+    northLake:basin(source,river[0],-1),
     spawn:{x:0,z:52}, mountain:{x:-107,z:-124},lighthouse:{x:-156,z:198},
     dock:{x:-198,z:166,dirX:-1,dirZ:0,length:34,width:5},
-    areas,paths:Object.values(roads),roads,river:route(RIVER),
+    areas,paths:Object.values(roads),roads,river,
     bridge:{a:roads.east.at(-1),b:roads.wetland[0]},
   };
 }
@@ -99,7 +119,7 @@ export function watercourses(features){
   const [upper,lower]=FALLS;
   const lake=features.lake;
   const spring=route([
-    [lake.x-lake.radiusX-2,lake.z,lake.y],[-166,-77,25.8],[-182,-59,24],[-204,-54,23],
+    [lake.outlet.x,lake.outlet.z,lake.y],[-166,-77,25.8],[-182,-59,24],[-204,-54,23],
     [upper.x,-32,22.2],[upper.x,-24,22.05],[upper.x,upper.z,upper.y]
   ]);
   const pool=[
@@ -131,19 +151,23 @@ export function carveWater(h,bank,level){
 export function carveLake(grid,heights,channels,lake){
   const {x,z,y,radiusX:rx,radiusZ:rz}=lake;
   const step=WORLD_SIZE/(grid-1), half=WORLD_SIZE/2;
-  const start=Math.floor((z+half-rz-10)/step);
-  const left=Math.floor((x+half-rx-10)/step);
-  for(let j=start;j*step-half<=z+rz+10;j++){
-    for(let i=left;i*step-half<=x+rx+10;i++){
+  const extent=Math.max(rx,rz)+16;
+  const start=Math.floor((z+half-extent)/step);
+  const left=Math.floor((x+half-extent)/step);
+  for(let j=start;j*step-half<=z+extent;j++){
+    for(let i=left;i*step-half<=x+extent;i++){
       const n=j*grid+i, dx=i*step-half-x, dz=j*step-half-z;
-      const u=dx/rx, v=dz/rz;
+      const u=(lake.dx*dx+lake.dz*dz)/rx;
+      const v=(lake.dx*dz-lake.dz*dx)*lake.mirror/rz;
       const angle=Math.atan2(v,u);
       const edge=rz*(Math.hypot(u,v)-1)
         +1.15*Math.sin(angle*3+.5)+.72*Math.cos(angle*5-.7)+.43*Math.sin(angle*8);
-      if(edge>=6) continue;
-      const bank=1-smoothstep(1.6,6,edge);
+      // Give the downhill side a longer grassy slope back to the plain.
+      const downhill=smoothstep(0,2,y-heights[n]);
+      if(edge>=12) continue;
+      const bank=1-smoothstep(1.6+2.4*downhill,6+6*downhill,edge);
       const bed=y-2.6+2.15*smoothstep(-7,-.8,edge)+1.6*smoothstep(-1,2,edge);
-      // Preserve the open outlet where it cuts through the western bank.
+      // Preserve the open outlet where it cuts through the shoreline.
       const outlet=1-smoothstep(4.8,7.5,channels.gap[n]);
       const target=lerp(bed,Math.min(bed,heights[n]),outlet);
       heights[n]=lerp(heights[n],target,bank);

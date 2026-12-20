@@ -921,8 +921,8 @@ if (document.documentElement.classList.contains("lumen-entry")) {
   rideToast=null;
   const view=new URLSearchParams(location.search).get("godstorm");
   const falls=view==="falls";
-  if(view==="lake"){
-    const {x,y,z}=features.lake;
+  if(view==="lake" || view==="north"){
+    const {x,y,z}=view==="north" ? features.northLake : features.lake;
     vehicle.teleport(x-7,z+10,Math.PI);
     vehicle.position.y=y+14;
     follow.state.phi=follow.state.targetPhi=.81;
