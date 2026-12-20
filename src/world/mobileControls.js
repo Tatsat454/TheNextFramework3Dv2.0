@@ -1,4 +1,4 @@
-/** Bruno Simon–style mobile controls: left joystick + right action buttons. */
+/** Touch controls: left joystick + right action buttons. */
 
 const isTouchDevice = () =>
   typeof window !== "undefined" &&

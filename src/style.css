@@ -926,7 +926,7 @@ kbd {
 }
 
 
-/* —— Bruno Simon–style mobile controls —— */
+/* —— Mobile touch controls —— */
 .mobile-controls {
   position: fixed;
   inset: 0;
