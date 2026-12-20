@@ -52,6 +52,7 @@ export function landmarks(){
   });
   const roads=Object.fromEntries(Object.entries(ROADS).map(([key,knots])=>[key,route(knots)]));
   return {
+    lake:{x:-144,z:-79,y:26.25,radiusX:14,radiusZ:10},
     spawn:{x:0,z:52}, mountain:{x:-107,z:-124},lighthouse:{x:-156,z:198},
     dock:{x:-198,z:166,dirX:-1,dirZ:0,length:34,width:5},
     areas,paths:Object.values(roads),roads,river:route(RIVER),
@@ -82,16 +83,75 @@ export function ribbon(grid,paths,width){
   return {gap,level};
 }
 
-// The west stream runs out over two ledges before dropping into the ocean.
-export const FALLS=[
-  [-144,-79,27],[-161,-76,26],[-182,-59,24],[-204,-54,23],[-207,-32,22],[-207,-19,22],
-  [-207,-16,11],[-207,-7,11],[-207,-4,0],[-207,3,0]
+// Both the terrain and visible sheets follow this same downhill profile.
+// Keep the intervening pool level. A spline through the drops overshoots
+// the pool on both sides and dips below sea level at the outlet.
+export const FALLS = [
+  {x:-207, z:-20, y:22, reach:4.6, bottom:11, width:11.5},
+  {x:-207, z:-9, y:11, reach:5.4, bottom:0, width:11.5}
 ];
+
+export function fallHeight({y,bottom},t) {
+  return y - (y-bottom)*t*(.15+.85*t);
+}
+
 export function watercourses(features){
-  features.cascade=route(FALLS);
+  const [upper,lower]=FALLS;
+  const lake=features.lake;
+  const spring=route([
+    [lake.x-lake.radiusX-2,lake.z,lake.y],[-166,-77,25.8],[-182,-59,24],[-204,-54,23],
+    [upper.x,-32,22.2],[upper.x,-24,22.05],[upper.x,upper.z,upper.y]
+  ]);
+  const pool=[
+    new T.Vector3(upper.x,upper.bottom,upper.z+upper.reach),
+    new T.Vector3(lower.x,lower.y,lower.z)
+  ];
+  function descent(drop){
+    return Array.from({length:10},(_,i)=>{
+      const t=(i+1)/10;
+      return new T.Vector3(drop.x,fallHeight(drop,t),drop.z+t*drop.reach);
+    });
+  }
+  features.westRuns=[spring,pool];
+  features.cascade=[...spring,...descent(upper),pool[1],...descent(lower),new T.Vector3(lower.x,0,3)];
   return [features.river,features.cascade];
 }
 
 export function carveWater(h,bank,level){
-  return lerp(h,level-1.6+3*smoothstep(3.1,6.3,bank),1-smoothstep(6,15,bank));
+  const bed=level-1.6+3*smoothstep(3.1,6.3,bank);
+  // Let the submerged channel open into the sea without building a
+  // sand ridge across its mouth. Keep both banks on dry land.
+  const open=lerp(Math.min(h,bed),bed,smoothstep(0,.8,level));
+  return lerp(h,open,1-smoothstep(6,15,bank));
+}
+
+
+// Expand the channel's distance field into an irregular basin. Working on
+// the same grid keeps shore foam, vegetation and flight clearance in sync.
+export function carveLake(grid,heights,channels,lake){
+  const {x,z,y,radiusX:rx,radiusZ:rz}=lake;
+  const step=WORLD_SIZE/(grid-1), half=WORLD_SIZE/2;
+  const start=Math.floor((z+half-rz-10)/step);
+  const left=Math.floor((x+half-rx-10)/step);
+  for(let j=start;j*step-half<=z+rz+10;j++){
+    for(let i=left;i*step-half<=x+rx+10;i++){
+      const n=j*grid+i, dx=i*step-half-x, dz=j*step-half-z;
+      const u=dx/rx, v=dz/rz;
+      const angle=Math.atan2(v,u);
+      const edge=rz*(Math.hypot(u,v)-1)
+        +1.15*Math.sin(angle*3+.5)+.72*Math.cos(angle*5-.7)+.43*Math.sin(angle*8);
+      if(edge>=6) continue;
+      const bank=1-smoothstep(1.6,6,edge);
+      const bed=y-2.6+2.15*smoothstep(-7,-.8,edge)+1.6*smoothstep(-1,2,edge);
+      // Preserve the open outlet where it cuts through the western bank.
+      const outlet=1-smoothstep(4.8,7.5,channels.gap[n]);
+      const target=lerp(bed,Math.min(bed,heights[n]),outlet);
+      heights[n]=lerp(heights[n],target,bank);
+      const gap=Math.max(0,edge+4.75);
+      if(gap<channels.gap[n]){
+        channels.gap[n]=gap;
+        channels.level[n]=y;
+      }
+    }
+  }
 }

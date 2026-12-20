@@ -161,6 +161,7 @@ export function createStylizedMaterial({
   vertexPars = "",
   vertexMain = "",
   fragmentPars = "",
+  fragmentAlpha = "1.0",
   fragmentMain = "outColor = stylize(vec3(1.0), normal, vWorldPosition, 0.0, shadowMask);",
   side = THREE.FrontSide,
   defines = {},
@@ -219,7 +220,7 @@ export function createStylizedMaterial({
         vec3 outColor = vec3(1.0);
         ${fragmentMain}
         outColor = applyAtmosphere(outColor, vWorldPosition);
-        gl_FragColor = vec4(outColor, 1.0);
+        gl_FragColor = vec4(outColor, ${fragmentAlpha});
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

@@ -91,7 +91,7 @@ Personal bests are saved in the browser and appear on the rear wall, in the list
 <details>
 <summary>Hidden encounter and controls</summary>
 
-Switch to the UFO with **V**, rise with **Space** and fly west from the central village to the dark cloud with a lightning emblem above the falls. The `?godstorm` link starts the UFO at the right altitude, facing the cloud.
+Switch to the UFO with **V**, rise with **Space** and fly west from the central village to the dark cloud with a lightning emblem above the falls. The `?godstorm` link starts the UFO at the right altitude, facing the cloud. Use `?godstorm=falls` to start at the base of the western waterfalls or `?godstorm=lake` to fly over their source. The waterfall and river shaders adapt WaterFloor and WaterSparkles from [Stylized Components](https://github.com/cortiz2894/stylized-components) under the [MIT license](public/licenses/stylized-components.txt).
 
 The cloud takes Zeus through three dimensions. Fight Atlas in the Gilded Heights, Rime on the Aurora Shelf, then Cinder in the Ember Caldera. Atlas waits for your first move. Press **Enter** to skip cinematics and realm transitions. Reduced motion skips them automatically.
 

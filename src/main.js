@@ -1,5 +1,6 @@
 import "./style.css";
 import { createChart } from "./world/chart.js";
+import { createWetlandPalms } from "./world/wetlandPalms.js";
 import { createIslandLife } from "./world/islandLife.js";
 import { postOffice } from "./world/post/office.js";
 import { createGodstorm } from "./world/godstorm.js";
@@ -9,6 +10,7 @@ import * as THREE from "three";
 import { mulberry32 } from "./world/noise.js";
 import { shared } from "./world/shading.js";
 import { createTerrain } from "./world/terrain.js";
+import { createWesternFalls } from "./world/waterfall.js";
 import { createWater } from "./world/water.js";
 import { createSky } from "./world/sky.js";
 import { createGrass } from "./world/grass.js";
@@ -103,6 +105,8 @@ scene.add(areas.dungeonGroup);
 
 const vegetation = createVegetation({ terrain, random, colliders, avoid });
 islandRoot.add(vegetation.group);
+islandRoot.add(createWetlandPalms(terrain,colliders));
+islandRoot.add(createWesternFalls(terrain,colliders));
 
 const surfaces = [...props.surfaces, ...areas.surfaces];
 const groundHeight = (x, z) => {
@@ -915,9 +919,18 @@ if (document.documentElement.classList.contains("lumen-entry")) {
   start({silent:true});
   cycleRideFromUi();
   rideToast=null;
-  vehicle.teleport(GATE.x,GATE.z+25,Math.PI);
-  vehicle.position.y=GATE.y;
-  follow.state.phi=follow.state.targetPhi=1.46;
+  const view=new URLSearchParams(location.search).get("godstorm");
+  const falls=view==="falls";
+  if(view==="lake"){
+    const {x,y,z}=features.lake;
+    vehicle.teleport(x-7,z+10,Math.PI);
+    vehicle.position.y=y+14;
+    follow.state.phi=follow.state.targetPhi=.81;
+  }else{
+    vehicle.teleport(GATE.x+(falls?6:0),GATE.z+(falls?7:25),Math.PI);
+    vehicle.position.y=falls?12:GATE.y;
+    follow.state.phi=follow.state.targetPhi=falls?1.52:1.46;
+  }
   follow.alignTo(Math.PI);
   follow.snap(vehicle.position);
   follow.update(0,vehicle.position,vehicle.heading,vehicle.velocity,{soar:true});

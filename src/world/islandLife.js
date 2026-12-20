@@ -1,26 +1,48 @@
 import * as T from "three";
 import { createStylizedMaterial,createTintedInstanceMaterial,setInstanceTints,flatten } from "./shading.js";
 import { assembly, TAU } from "./observatory/surfaces.js";
+import { currentGLSL } from "./current.js";
 import { mulberry32 } from "./noise.js";
 
 const wood="#784433", cream="#fff0bd", tile="#bb4745", blue="#295179", gold="#fbbf51";
 const vec=(...p)=>new T.Vector3(...p);
 
 // The same centerline samples drive channel carving, foam, the current and the minimap.
-function stream(group,path){
+function stream(group,run,lake=null){
+  // Cover the rounded recess at each headwater. The fast stretch over
+  // the ledge starts exactly at the end of the horizontal water mesh.
+  const path=run.slice();
+  const mouth=path.at(-1).y<.01;
+  if(lake){
+    // Two extra rows on the same sheet meet the outlet without a seam.
+    const {x,y,z,radiusX}=lake;
+    path.unshift(vec(x+radiusX+5,y,z),vec(x-radiusX+2,y,z));
+  }else if(mouth){
+    const start=run[0], back=start.clone().sub(run[1]);
+    back.y=0;
+    path.unshift(start.clone().addScaledVector(back.normalize(),6));
+  }
   const points=[],uv=[],triangles=[];
-  let length=0;
+  let length=lake ? run[0].x-path[0].x : 0;
   for(let i=0;i<path.length;i++){
-    const p=path[i],prev=path[i-1]??p,next=path[i+1]??p;
-    const lateral=vec(next.z-prev.z,0,prev.x-next.x).normalize();
+    const p=path[i],prev=path[i-1]??p;
+    // Span several samples so the inside of tight bends never doubles back.
+    const ahead=path[Math.min(path.length-1,i+3)], behind=path[Math.max(0,i-3)];
+    const next=i===0 ? path[1] : ahead;
+    const lateral=vec(next.z-behind.z,0,behind.x-next.x).normalize();
+    if(lake && i<=2) lateral.set(0,0,1);
+    const halfWidth=lake && i<2 ? lake.radiusZ+5 : 5.75;
+    if(i===path.length-1 && !mouth) lateral.set(1,0,0);
     length+=p.distanceTo(prev);
-    for(const s of [-1,1]){
-      const q=p.clone().addScaledVector(lateral,s*5.75);
+    const steps=8;
+    for(let k=0;k<=steps;k++){
+      const s=2*k/steps-1;
+      const q=p.clone().addScaledVector(lateral,s*halfWidth);
       points.push(q.x,q.y+.06,q.z);
-      uv.push(s,length);
+      uv.push(s*halfWidth/5.75,length);
+      const j=i*(steps+1)+k;
+      if(i && k) triangles.push(j-steps-2,j-steps-1,j-1,j-1,j-steps-1,j);
     }
-    const j=2*i;
-    if(i) triangles.push(j-2,j-1,j,j,j-1,j+1);
   }
   const geo=new T.BufferGeometry();
   geo.setIndex(triangles);
@@ -31,18 +53,45 @@ function stream(group,path){
     side:T.DoubleSide,
     vertexPars:"varying vec2 flow;",
     vertexMain:"flow=uv;",
-    fragmentPars:"varying vec2 flow;",
+    fragmentPars:currentGLSL+"varying vec2 flow;",
+    // Fade the end and outer edges into the sea on the last few metres.
+    fragmentAlpha:mouth ? `
+      smoothstep(.065,.83,vWorldPosition.y) *
+      mix(1.-smoothstep(.72,1.,abs(flow.x)),1.,smoothstep(.06,.49,vWorldPosition.y))
+    ` : "1.0",
     fragmentMain:`
-      float steep=1.-abs(normal.y);
-      vec2 current=vec2(flow.x*8.,flow.y*.38-uTime*(.98+steep*1.8));
-      float glint=snoise(current)+.38*snoise(current*2.3);
-      float edge=smoothstep(.72,.87,abs(flow.x)+.12*glint);
-      float foam=smoothstep(.64,.86,glint+.44*steep);
-      vec3 water=mix(vec3(.016,.37,.61),vec3(.12,.81,.78),.46+.19*glint+.42*steep);
-      outColor=mix(water,vec3(.85,1.,1.),max(foam,edge))*(1.-.63*uNight);
+      // Along-channel coordinates carry glints around bends. The terrain
+      // texture supplies actual bank depth, including the spring caps.
+      float depth=max(0.,vWorldPosition.y-terrainData(vWorldPosition.xz).r);
+      vec2 course=vec2(flow.x*5.75,flow.y);
+      vec2 advected=course-vec2(0.,uTime*1.72);
+      // Negative distances are upstream of the outlet. Slow the glints
+      // there without stretching the texture as time accumulates.
+      float still=1.-smoothstep(-9.,0.,flow.y);
+      float warp=snoise(advected*.32);
+      float cell=waterCells(advected*vec2(.38,.22)+.14*warp);
+      float shore=1.-smoothstep(.08,1.6,depth+.12*warp);
+      vec3 bed=mix(vec3(.021,.36,.58),vec3(.135,.76,.71),shore);
+      bed*=.98+.046*warp;
+      vec3 water=waterRamp(cell,bed,vec3(.29,.82,.9));
+      float foam=1.-smoothstep(.045,.24,depth+.12*warp-.08*cell);
+      float flecks=smoothstep(.05,.73,snoise(advected*.63));
+      vec3 body=mix(bed,water,.08+.24*flecks+.16*shore);
+      if(still>0.){
+        vec2 drift=course*vec2(.37,.72)-uTime*vec2(.08,.18);
+        float wave=snoise(drift+.25*snoise(drift*.47));
+        float deep=smoothstep(.28,2.75,depth+.11*wave);
+        vec3 pool=mix(vec3(.17,.81,.72),vec3(.014,.29,.55),deep);
+        pool+=.028*wave+.28*smoothstep(.69,.82,wave);
+        body=mix(body,pool,still);
+      }
+      outColor=mix(body,vec3(.77,.97,1.),foam)*currentLight(shadowMask);
     `,
   });
+  mat.transparent=mouth;
+  mat.forceSinglePass=true;
   const mesh=new T.Mesh(geo,mat);
+  mesh.receiveShadow=true;
   mesh.name="Spring run";
   group.add(mesh);
 }
@@ -114,11 +163,54 @@ function buildings(group,terrain,colliders){
   return blades;
 }
 
+// Reuse the island's foliage, stone and stem batches. Keep the outlet clear.
+function lakeShore(terrain,put,colliders){
+  const {x,y,z}=terrain.features.lake;
+  const random=mulberry32(8602);
+  for(const [dx,dz,r] of [[-9,-7,1.32],[-7.6,-6.6,.64],[-10.4,-6.8,.55],
+      [4,-9,.75],[5.2,-9.3,1.24],[12.8,-6,.84],[14,-4.7,1.65],[13,-3.4,.66],
+      [11.7,4.6,.83],[-9,5,.94],[-8.4,6,.47]]){
+    const base=terrain.heightAt(x+dx,z+dz);
+    put("bloom",[x+dx,base+.13*r,z+dz],[1.16*r,.79*r,r],
+      r>1 ? "#848397" : "#a8a5ac",[.13,random()*TAU,.18]);
+    colliders.push({x:x+dx,z:z+dz,radius:r,height:base+r});
+  }
+  for(const [dx,dz] of [[-6,-8],[2,-9],[7,-8],[12,-7],[12,2],[11,5],[2,10],[-9,4]]){
+    for(let i=0;i<9;i++){
+      const a=random()*TAU, px=x+dx+.83*Math.sin(a), pz=z+dz+.48*Math.cos(a);
+      const base=terrain.heightAt(px,pz), top=Math.max(y,base)+.45+random()*.6;
+      if(i%3===0){
+        put("log",[px,(top+base)/2,pz],[.032,top-base,.032],"#648737");
+        put("log",[px,top,pz],[.085,.35,.085],"#ac6333");
+      }else{
+        put("leaf",[px,(top+base)/2,pz],[.1,(top-base)*.75,.08],
+          i%2 ? "#6cab40" : "#b0cd4c",[.44,a,0]);
+      }
+    }
+  }
+  for(const [dx,dz] of [[-4,-6],[8,-5],[8,4],[-5,6]]){
+    for(let i=0;i<6;i++){
+      const a=i*2.4, px=x+dx+Math.sin(a)*Math.sqrt(i)*.82, pz=z+dz+Math.cos(a)*Math.sqrt(i)*.82;
+      const r=.38+random()*.21;
+      put("bloom",[px,y+.095,pz],[r,.047,r*.85],i%2 ? "#67ae53" : "#36965f",[0,a,0]);
+      if(i===0){
+        for(let j=0;j<6;j++){
+          const b=j*TAU/6;
+          put("leaf",[px+.14*Math.sin(b),y+.21,pz+.14*Math.cos(b)],[.11,.09,.19],"#ffbacc",[-.48,b,0]);
+        }
+        put("bloom",[px,y+.26,pz],[.12,.1,.12],"#ffd459");
+      }
+    }
+  }
+}
+
 export function createIslandLife(terrain,colliders,avoid){
   const group=new T.Group();
   const rng=mulberry32(703);
   const {features:f,heightAt:h}=terrain;
-  for(const channel of [f.river,f.cascade]) stream(group,channel);
+  stream(group,f.river);
+  stream(group,f.westRuns[0],f.lake);
+  stream(group,f.westRuns[1]);
   const rotors=buildings(group,terrain,colliders);
   const batches=new Map();
   function put(shape,position,scale,color,rotation=[0,0,0]){
@@ -154,10 +246,18 @@ export function createIslandLife(terrain,colliders,avoid){
         && !avoid.some(a=>Math.hypot(x-a.x,z-a.z)<a.radius)) cherry(x,z,.72+rng()*.78);
     }
   }
+  const reserved=[];
   for(let i=0;i<1550;i++){
     const x=rng()*560-270,z=106+rng()*173,y=h(x,z);
     if(y<.32||y>2.18||terrain.pathAt(x,z)>.01||terrain.slopeAt(x,z)>.17||avoid.some(a=>Math.hypot(x-a.x,z-a.z)<a.radius))continue;
     const t=.65+rng()*.68, top=[x+t,y+5*t,z];
+    // Retain the original random sequence and rock exclusion zones so
+    // changing the eastern palms leaves scenery elsewhere undisturbed.
+    if(x>65 && (z>133 || x>135)){
+      for(let j=0;j<7;j++) rng();
+      reserved.push({x,z,radius:2.82});
+      continue;
+    }
     branch([x,y-.5,z],top,.257*t,wood);
     for(let j=0;j<7;j++){
       const a=j*TAU/7;
@@ -165,6 +265,7 @@ export function createIslandLife(terrain,colliders,avoid){
     }
     colliders.push({x,z,radius:.32});
   }
+  avoid.push(...reserved);
   // Low clusters of cornflowers, daisies and poppies in the open fields.
   for(let i=0;i<650;i++){
     const x=97+rng()*154,z=-201+rng()*131;
@@ -175,25 +276,18 @@ export function createIslandLife(terrain,colliders,avoid){
       put("leaf",[a,h(a,b)+.53,b],[.235,.19,.22],color);
     }
   }
-  // Foam over the two drop pools.
-  for(const [z,y] of [[-16,11],[-4,.12]]) for(let i=0;i<32;i++){
-    const t=.4+1.1*rng();
-    put("foam",[-207+rng()*9-4.5,y+rng()*.6,z+2*rng()],[t,t*.72,t],"#ddf8ff");
-  }
-  const shapes={log:new T.CylinderGeometry(.72,1,1,6),bloom:new T.DodecahedronGeometry(1),leaf:new T.OctahedronGeometry(1),foam:new T.IcosahedronGeometry(1)};
-  let spray;
+  lakeShore(terrain,put,colliders);
+  const shapes={log:new T.CylinderGeometry(.72,1,1,6),bloom:new T.DodecahedronGeometry(1),leaf:new T.OctahedronGeometry(1)};
   for(const [key,list] of batches){
     const geo=flatten(shapes[key]);
     const mesh=new T.InstancedMesh(geo,createTintedInstanceMaterial(),list.length);
     list.forEach(({matrix},i)=>mesh.setMatrixAt(i,matrix));
     setInstanceTints(geo,list.map(item=>item.color));
-    mesh.castShadow=key!=="leaf"&&key!=="foam";
+    mesh.castShadow=key!=="leaf";
     mesh.receiveShadow=true;
-    if(key==="foam")spray=mesh;
     group.add(mesh);
   }
   return {group,update(t){
     rotors.forEach((hub,i)=>{hub.rotation.z=.5*i+t*(.49+i*.054);});
-    spray.position.y=.23*Math.sin(t*4);
   }};
 }

@@ -78,7 +78,9 @@ export function createMinimap({ canvas, terrain, areas }) {
       const x = midX + ((i + 0.5) / resolution - 0.5) * side;
       const z = midZ + ((j + 0.5) / resolution - 0.5) * side;
       const h = terrain.heightAt(x, z);
-      if (h < 0.05) {
+      if (h > 0 && h < terrain.waterAt(x,z)) {
+        color.copy(shallow);
+      } else if (h < 0.05) {
         color.copy(shallow).lerp(deep, Math.min(1, Math.max(0, -h) / 5));
       } else if (terrain.pathAt(x, z) > 0.42) {
         color.copy(dirt);

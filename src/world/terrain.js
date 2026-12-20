@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { createNoise2D, fbm, mulberry32, smoothstep, lerp } from "./noise.js";
 import { createStylizedMaterial, shared } from "./shading.js";
 import { WORLD_SIZE } from "./layout.js";
-import { landmarks, shoreField, ribbon, watercourses, carveWater } from "./lumen.js";
+import { landmarks, shoreField, ribbon, watercourses, carveWater, carveLake } from "./lumen.js";
 export { WORLD_SIZE };
 
 export const GRID = 641;
@@ -112,6 +112,8 @@ export function createTerrain() {
       pathMask[index] = onPath;
     }
   }
+
+  carveLake(GRID,heights,channels,features.lake);
 
   const heightAtIndex = (i, j) => heights[Math.min(GRID - 1, Math.max(0, j)) * GRID + Math.min(GRID - 1, Math.max(0, i))];
   const normals = new Float32Array(3*count);
