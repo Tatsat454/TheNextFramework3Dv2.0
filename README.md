@@ -2,25 +2,44 @@
 
 **Tatsat's Resume** is a playable 3D island portfolio. Drive, fly, wander into halls, visit Sam the postmaster, open my projects, and mess with the vehicles.
 
-Inspired by [Bruno Simon](https://bruno-simon.com). Built with Three.js, Vite, a lot of AI help, and too many late nights.
+Built with Three.js, Vite, a lot of AI help, and too many late nights.
 
 **Live:** hosted on **Cloudflare Pages** (custom domain connected from Squarespace).  
 **Play locally:** `npm install` → `npm run dev`
 
-<p>
-  <img src="screenshots/day.png" width="48%" alt="Island by day" />
-  <img src="screenshots/sunset.png" width="48%" alt="Lotus Garden at dusk" />
+<p align="center">
+  <img src="screenshots/island-day.jpg" width="100%" alt="The kart at the central crossroads, with the FRAMEWORK letters and the Celestial Post Office behind" />
 </p>
-<p>
-  <img src="screenshots/kart.png" width="48%" alt="Kart on the island" />
-  <img src="screenshots/ufo.png" width="48%" alt="UFO at dusk" />
+
+<p align="center">
+  <img src="screenshots/atlas.jpg" width="49%" alt="The Lumen Isle atlas with its four numbered destinations" />
+  <img src="screenshots/post-office.jpg" width="49%" alt="Sam the postmaster above five mailboxes in the Celestial Post Office" />
+  <br />
+  <sub><b>The Lumen Isle atlas</b> · press M &nbsp;|&nbsp; <b>Celestial Post Office</b> · Sam and the contact mailboxes</sub>
 </p>
-<p>
-  <img src="screenshots/night-island.png" width="48%" alt="Night island" />
+<p align="center">
+  <img src="screenshots/observatory.jpg" width="49%" alt="The brass orrery and project statues inside the Temple of Tribulations" />
+  <img src="screenshots/arcade.jpg" width="49%" alt="Four playable cabinets in the Market Row Arcade above a Tokyo skyline" />
+  <br />
+  <sub><b>The Ancient Observatory</b> · project statues around the orrery &nbsp;|&nbsp; <b>Market Row Arcade</b> · four playable cabinets</sub>
 </p>
-<p>
-  <img src="screenshots/temple.png" width="48%" alt="Island approach to the Temple of Tribulations" />
-  <img src="screenshots/arcade.png" width="48%" alt="Market Row Arcade" />
+<p align="center">
+  <img src="screenshots/godstorm-atlas.jpg" width="49%" alt="Zeus on his cloud facing the Titan Atlas in the Gilded Heights" />
+  <img src="screenshots/godstorm-cloud.jpg" width="49%" alt="The UFO approaching the storm cloud above the western falls" />
+  <br />
+  <sub><b>Godstorm</b> · Zeus vs. Atlas in the Gilded Heights &nbsp;|&nbsp; <b>The storm gate</b> · fly the UFO into the cloud</sub>
+</p>
+<p align="center">
+  <img src="screenshots/waterfalls.jpg" width="49%" alt="The UFO hovering beside the two-tier western waterfalls" />
+  <img src="screenshots/lotus-garden-dusk.jpg" width="49%" alt="The kart beside the Lotus Garden lagoon and bridge at dusk" />
+  <br />
+  <sub><b>Western falls</b> · UFO flight &nbsp;|&nbsp; <b>Lotus Garden</b> · at dusk</sub>
+</p>
+<p align="center">
+  <img src="screenshots/island-night.jpg" width="49%" alt="The kart with headlights on near the village at night" />
+  <img src="screenshots/temple-dawn.jpg" width="49%" alt="The kart arriving at the Temple of Tribulations at dawn" />
+  <br />
+  <sub><b>Night drive</b> · press T to skip the time of day &nbsp;|&nbsp; <b>Temple of Tribulations</b> · at dawn</sub>
 </p>
 
 ---
@@ -51,7 +70,7 @@ The island spans a 700 × 700 world. Open the live atlas with **M**, tap the min
 - **Kart** — the main ride. Boost with Shift, jump with Space, respawn with `R`.
 - **UFO** — fly freely with an unobstructed view, automatic hover, sonic boost and a tractor beam.
 
-### Mobile (Bruno Simon–style)
+### Mobile
 On touch devices, use the left joystick to drive. Double-tap it to switch to the UFO. Tap the scene during flight to open the menu and switch back.
 
 ### Temple of Tribulations · The Ancient Observatory
@@ -206,7 +225,7 @@ The island pavilion now leads to a Tokyo night arcade with four playable games, 
 ### Act 5 — Soundtrack + menu + mobile
 - Built an **Island Menu** with Land/Air controls, How to Play, and a music bar
 - Shipped the **playlist** with ▶⏸⏹↻⏭ symbols, centered UI
-- Added **Bruno Simon–style mobile controls** (joystick + drive buttons)
+- Added **mobile touch controls** (joystick + drive buttons)
 - Connected a **custom domain**: Squarespace registration → Cloudflare nameservers → Cloudflare Pages hosting
 
 Music and minigames graduated from “coming soon” to “in the world.”
@@ -244,8 +263,7 @@ npm run build    # production → dist/
 
 ## Credits
 
-- Island concept & vibe inspired by [Bruno Simon](https://bruno-simon.com)
-- Legacy social sculptures by Bruno Simon (MIT) — see `public/bruno/LICENSE`
+- Waterfall and river shaders adapted from [Stylized Components](https://github.com/cortiz2894/stylized-components) (MIT) — see `public/licenses/stylized-components.txt`
 - Music via Epidemic Sound (see `public/music/`)
 - Almost every asset shaped with AI help — then wired, tuned, and broken until it felt right
 

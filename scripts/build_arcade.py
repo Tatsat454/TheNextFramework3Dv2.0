@@ -105,7 +105,7 @@ def init_materials():
     MATS["glow_green"] = make_mat("Arcade_Glow_Green", "#A9D66B", roughness=0.14, emission_hex="#A9D66B", emission_strength=4.0)
     MATS["glow_white"] = make_mat("Arcade_Glow_White", "#FFF1DC", roughness=0.12, emission_hex="#FFF1DC", emission_strength=3.5)
 
-    # Interior-only: playful Bruno-Simon toy cabinet bodies, warm carpet, CRT screen & PS5 cream white
+    # Interior-only: playful toy cabinet bodies, warm carpet, CRT screen & PS5 cream white
     MATS["cab_cyan"] = make_mat("Arcade_Cab_Cyan", "#4FC3F7", roughness=0.28, metallic=0.12)
     MATS["cab_navy"] = make_mat("Arcade_Cab_Navy", "#2B2850", roughness=0.32, metallic=0.20)
     MATS["cab_amber"] = make_mat("Arcade_Cab_Amber", "#FFD23F", roughness=0.28, metallic=0.12)
@@ -1036,7 +1036,7 @@ def build_arcade_interior(col):
         cyan.add_box(0.04, 7.0, 0.02, center=(k * 2.0, 11.6, 0.67))
 
     # ------------------------------------------------------------------
-    # 11. 4 CLASSIC RETRO ARCADE MACHINES (playful Bruno-Simon palette!),
+    # 11. 4 CLASSIC RETRO ARCADE MACHINES (playful toy palette!),
     #     2 CLAW MACHINES WITH CLEAR GLASS, AND AIR HOCKEY TABLE
     # ------------------------------------------------------------------
     machines = [
