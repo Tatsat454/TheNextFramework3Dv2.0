@@ -1,9 +1,9 @@
-import { danger, OPEN, telegraph } from "./patterns.js";
+import { danger, OPEN, telegraph, vault } from "./patterns.js";
 import { STORM_GATE as GATE } from "../layout.js";
 export const TITANS = [
-  { name:"Cinder", realm:"The Ember Caldera", x:0, z:-23, size:1.45, color:"#ff8951", max:10 },
-  { name:"Atlas", realm:"The Gilded Heights", x:0, z:-23, size:1.58, color:"#ffcb59", max:11 },
-  { name:"Rime", realm:"The Aurora Shelf", x:0, z:-23, size:1.48, color:"#66f2ff", max:9 },
+  { name:"Cinder", realm:"The Ember Caldera", x:0, z:-23, size:2.06, color:"#ff8951", max:10 },
+  { name:"Atlas", realm:"The Gilded Heights", x:0, z:-23, size:2.18, color:"#ffcb59", max:11 },
+  { name:"Rime", realm:"The Aurora Shelf", x:0, z:-23, size:2.04, color:"#66f2ff", max:9 },
 ];
 export const ORDER=[1,2,0], CROSSING=2.6, DASH=.31, PERFECT=.22, ULT_HIT=.84;
 export { GATE };
@@ -38,11 +38,14 @@ export function createBattle(heightAt,event=()=>{}) {
     const t=titans[b.selected],s=b.incoming;
     const angle=Math.atan2(t.x-player.x,t.z-player.z);
     let side=+!!input.right-+!!input.left,front=+!!input.forward-+!!input.backward;
-    let rise=+!!input.up-+!!input.down;
-    if(!side && !front && !rise) {
-      if(s?.shape==="plane" || s?.shape==="fan") rise=s.y>31?-1:1;
-      else side=input.dash<0?-1:1;
-    }
+    // One dodge control. The storm carries Zeus over a shock front or
+    // under a high volley, even if the player is strafing at the same time.
+    let rise=0;
+    if(vault(s)) {
+      rise=s.y>31?-1:1;
+      if(side || front) rise*=1.45*Math.hypot(side,front);
+      s.vaulted=true;
+    } else if(!side && !front) side=input.dash<0?-1:1;
     const scale=17/Math.hypot(side,front,rise);
     const perfect=!!s && s.duration-s.age<=PERFECT && danger(s,player);
     b.dash={age:0,side,perfect,dx:(front*Math.sin(angle)-side*Math.cos(angle))*scale,
@@ -133,7 +136,10 @@ export function createBattle(heightAt,event=()=>{}) {
         a.landed=true;
         hit(a.target,a.damage,a.point);
       }
-      if(a.age>=WIND+a.travel+.23) b.attack=null;
+      if(a.age>=WIND+a.travel+.23) {
+        b.attack=null;
+        if(a.follow && !b.falling) launch(a.follow);
+      }
       return;
     }
     const down=a.age<CONTACT;
@@ -146,6 +152,32 @@ export function createBattle(heightAt,event=()=>{}) {
     }
     if(a.age>=DIVE) b.attack=null;
   }
+  function followHeight(target,dt) {
+    const s=b.incoming;
+    const range=Math.hypot(player.x-target.x,player.z-target.z);
+    const chest=target.y+target.size*11;
+    // Skim low for a sense of scale, rise beside the Titan on approach,
+    // then level out across its exposed core. Only a dash dodges a wave.
+    let goal=chest-(target.open?4:clamp((range-18)*.34,3,13));
+    if(s) {
+      const wind=clamp(s.age/s.tell,0,1);
+      const travel=clamp((s.age-s.tell)/(s.duration-s.tell),0,1);
+      if(s.vaulted) goal=player.y;
+      else if(s.shape==="column") goal=chest-3;
+      else {
+        // Stay inside the marked altitude band. Flying on autopilot must
+        // never earn a dodge or undo a successful one.
+        const lift=s.kind==="boulder"?3.6:s.shape==="lane"?-2.6:1.6;
+        goal=s.y+lift*ease(wind)*(1-ease(travel));
+      }
+    }
+    // Critically damped follow. Cap the speed when recovering from a dash.
+    const stiffness=target.open?7:5;
+    const error=clamp(goal,13,49)-player.y;
+    const k=Math.exp(-stiffness*dt);
+    player.vy=clamp((player.vy+(stiffness*error-player.vy)*stiffness*dt)*k,-20,20);
+    player.y+=player.vy*dt;
+  }
   function fly(dt,input) {
     const target=titans[b.selected];
     const angle=Math.atan2(target.x-player.x,target.z-player.z);
@@ -154,10 +186,9 @@ export function createBattle(heightAt,event=()=>{}) {
     const blend=1-Math.exp(-10*dt),speed=25/Math.max(1,Math.hypot(forward,side));
     player.vx=mix(player.vx,(x*forward-z*side)*speed,blend);
     player.vz=mix(player.vz,(z*forward+x*side)*speed,blend);
-    player.vy=mix(player.vy,(+!!input.up-+!!input.down)*18,blend);
+    followHeight(target,dt);
     player.x+=player.vx*dt;
     player.z+=player.vz*dt;
-    player.y+=player.vy*dt;
     constrain();
   }
   function constrain() {
@@ -168,7 +199,9 @@ export function createBattle(heightAt,event=()=>{}) {
       const dx=player.x-t.x,dz=player.z-t.z,r=Math.hypot(dx,dz),min=t.size*7+7;
       if(r<min) { player.x=t.x+(r?dx/r:1)*min;player.z=t.z+(r?dz/r:0)*min; }
     }
-    player.y=clamp(player.y,Math.max(13,heightAt(player.x,player.z)+5),49);
+    const floor=Math.max(13,heightAt(player.x,player.z)+5);
+    player.y=clamp(player.y,floor,49);
+    if((player.y===floor && player.vy<0) || (player.y===49 && player.vy>0)) player.vy=0;
   }
   function tick(dt,input={}) {
     if(b.phase==="reveal") {
@@ -224,6 +257,11 @@ export function createBattle(heightAt,event=()=>{}) {
     if(input.dash && !b.dashWait && (!b.attack || b.attack.kind==="bolt")) dash(input);
     if(b.dash) moveDash(dt);
     else if(!b.attack || b.attack.kind==="bolt") fly(dt,input);
+    // Store one manual release during the .23 s recovery. Its ray was
+    // picked at release, so further camera movement can't redirect it.
+    if(b.attack?.kind==="bolt" && b.attack.landed && input.aim) {
+      b.attack.follow=input.aim;
+    }
     if(!b.attack) {
       if(input.ultimate && b.ultReady && !b.dash && titans[b.selected].open>0) ultimate();
       else if(input.dive && !b.diveWait && !b.dash) dive();

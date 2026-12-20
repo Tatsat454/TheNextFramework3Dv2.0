@@ -1,12 +1,23 @@
 import * as T from "three";
-import { halo } from "../observatory/surfaces.js";
+import { assembly, halo, TAU } from "../observatory/surfaces.js";
+import { carvedMaterial } from "./sculpt.js";
 import { danger } from "./patterns.js";
 
 const {clamp,smoothstep}=T.MathUtils;
 const v=()=>new T.Vector3();
 const up=new T.Vector3(0,1,0);
-function ring(parent,color,width=.043) {
-  const mesh=new T.Mesh(new T.RingGeometry(1-width,1,72),new T.MeshBasicMaterial({
+function ring(parent,color,width=.043,marked=false) {
+  const shape=new T.RingGeometry(1-width,1,72);
+  // Inward notches break up the projected ellipse and give the near edge
+  // height, so it still reads when the chase camera grazes the attack plane.
+  if(marked) {
+    const points=shape.attributes.position;
+    for(let i=0;i<72;i+=6) {
+      points.setXYZ(i,points.getX(i)*.9,points.getY(i)*.9,.074);
+    }
+    points.setXYZ(72,points.getX(0),points.getY(0),points.getZ(0));
+  }
+  const mesh=new T.Mesh(shape,new T.MeshBasicMaterial({
     color,side:T.DoubleSide,depthWrite:false,transparent:true,opacity:.88
   }));
   mesh.rotation.x=-Math.PI/2;
@@ -14,45 +25,163 @@ function ring(parent,color,width=.043) {
   return mesh;
 }
 
-function projectile(parent) {
-  const group=new T.Group();
-  parent.add(group);
-  const stone=new T.Mesh(new T.DodecahedronGeometry(1),new T.MeshBasicMaterial({color:"#644159"}));
-  const seams=new T.Mesh(new T.DodecahedronGeometry(1.015),new T.MeshBasicMaterial({wireframe:true}));
-  const ice=new T.Mesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:"#80f5ff"}));
-  ice.scale.set(.59,3.1,.59);
-  const light=halo(group,0,0,0,5,"#ff7841",1);
-  group.add(stone,seams,ice);
-  return {group,stone,seams,ice,light};
+// A single merged mesh per missile. The shell consists of individually
+// raised plates, with the incandescent inner stone visible in the gaps.
+function stone(parent,material,lava) {
+  const body=assembly(material),core=new T.IcosahedronGeometry(1,0);
+  const points=core.attributes.position;
+  const tint=lava?["#752134","#a53623","#4a2335"]:["#54476d","#75608b","#473d64"];
+  const crust=tint.map(()=>[]),edges=[],center=v();
+  const face=[v(),v(),v()];
+  for(let i=0;i<points.count;i+=3) {
+    center.set(0,0,0);
+    face.forEach((p,j)=>center.add(p.fromBufferAttribute(points,i+j)));
+    center.multiplyScalar(1/3);
+    const lift=1.09+.055*Math.sin(i*5);
+    const top=face.map((p,j)=>p.clone().lerp(center,(lava?.22:.11)+.07*Math.sin(i+j)).multiplyScalar(lift));
+    const inner=top.map(p=>p.clone().multiplyScalar(.85));
+    top.forEach((p,j)=>{
+      const k=(j+1)%3;
+      crust[(i/3)%crust.length].push(p.x,p.y,p.z);
+      for(const vertex of [p,top[k],inner[j],inner[j],top[k],inner[k]]) {
+        edges.push(vertex.x,vertex.y,vertex.z);
+      }
+    });
+  }
+  body.add(core,lava?"#ff8325":"#ffce4e",2,0,0,0);
+  function layer(vertices,color) {
+    const g=new T.BufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+    g.computeVertexNormals();
+    body.add(g,color,0,0,0,0);
+  }
+  layer(edges,lava?"#ed4a17":"#998260");
+  crust.forEach((layerPoints,i)=>layer(layerPoints,tint[i]));
+  return body.finish(parent,lava?"Magma bomb":"Faultstone");
+}
+
+function spear(parent,material) {
+  const crystal=assembly(material);
+  crystal.add(new T.OctahedronGeometry(1).scale(.67,3.24,.67),"#69dfff",1,0,0,0);
+  for(let i=0;i<3;i++) {
+    const a=i*TAU/3;
+    crystal.add(new T.OctahedronGeometry(1).scale(.32,1.73,.32),
+      i?"#87faff":"#e9ffff",i?1:2,.44*Math.sin(a),-1,.44*Math.cos(a),a,-.21);
+  }
+  return crystal.finish(parent,"Glacier lance");
+}
+
+function stoneFist(parent,material) {
+  const b=assembly(material);
+  b.drum(-9,2.75,16,"#473d65",0,3.35,7);
+  b.drum(-2,3.4,1.16,"#bf7928",1,3.8,8);
+  b.drum(-2.1,3.76,.26,"#ffce4e",2,3.86,8);
+  b.add(new T.DodecahedronGeometry(1).scale(4,2.85,3.1),"#584569",0,0,-.4,0);
+  for(let i=0;i<4;i++) {
+    b.add(new T.DodecahedronGeometry(1.58).scale(.96,1.42,1.37),
+      i%2?"#8b80a4":"#786e92",0,(i-1.5)*2,.6-Math.abs(i-1.5)*.44,1.2,0,.17);
+  }
+  return b.finish(parent,"Atlas's gauntlet");
+}
+
+// A translucent crest spans the actual vertical danger band. Keep the
+// centre bright, fading out before the two thin rings marking safe height.
+function wavefront(parent) {
+  const points=[],colors=[],indices=[];
+  for(let i=0;i<=72;i++) {
+    const angle=i*TAU/72;
+    for(let y=-1;y<=1;y++) {
+      const r=y?.89:1;
+      points.push(r*Math.sin(angle),y||.11*Math.sin(18*angle),r*Math.cos(angle));
+      colors.push(1,.57,.12,y?0:.34);
+      if(i && y!==-1) {
+        const k=i*3+y+1;
+        indices.push(k-4,k-1,k,k-4,k,k-3);
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute("position",new T.Float32BufferAttribute(points,3));
+  g.setAttribute("color",new T.Float32BufferAttribute(colors,4));
+  g.setIndex(indices);
+  const crest=new T.Mesh(g,new T.MeshBasicMaterial({
+    transparent:true,vertexColors:true,depthWrite:false,side:T.DoubleSide
+  }));
+  parent.add(crest);
+  return crest;
+}
+
+// Sample the same trajectory behind each projectile. Recomputing from shot
+// time avoids stretched streaks across a pause, time dilation or a new cast.
+function path(point,source,target,arc,u) {
+  point.lerpVectors(source,target,u);
+  point.y+=Math.sin(u*Math.PI)*arc;
+  return point;
+}
+
+function trails(parent) {
+  const count=6;
+  const plumes=new T.InstancedMesh(
+    new T.CylinderGeometry(.84,1,1,5,1,true),
+    new T.MeshBasicMaterial({transparent:true,opacity:.32,depthWrite:false}),
+    count*3);
+  plumes.frustumCulled=false;
+  parent.add(plumes);
+  const head=v(),tail=v(),axis=v(),scratch=new T.Object3D();
+  let n=0;
+  return {
+    reset(color) {
+      plumes.material.color.set(color);
+      n=0;
+    },
+    trace(source,target,arc,u,size) {
+      const length=Math.min(u,.31);
+      path(head,source,target,arc,u);
+      for(let i=0;i<count;i++) {
+        path(tail,source,target,arc,u-length*(i+1)/count);
+        axis.subVectors(tail,head);
+        const width=size*(1-i/count)*.76;
+        scratch.position.lerpVectors(head,tail,.5);
+        scratch.scale.set(width,axis.length(),width);
+        scratch.quaternion.setFromUnitVectors(up,axis.normalize());
+        scratch.updateMatrix();
+        plumes.setMatrixAt(n++,scratch.matrix);
+        head.copy(tail);
+      }
+    },
+    finish() {
+      plumes.count=n;
+      plumes.visible=n>0;
+      if(n) plumes.instanceMatrix.needsUpdate=true;
+    }
+  };
 }
 
 // Reuse a single set of meshes for every tell, including the second cast in a chain.
 export function createHazards(stage) {
   const group=new T.Group();
   stage.add(group);
-  const rims=[-1,0,1].map(()=>ring(group,"#ff755b"));
+  const rims=[-1,0,1].map(()=>ring(group,"#ff755b",.045,true));
   const timer=ring(group,"#fff5c8",.064);
   const surge=ring(group,"#ffb144",.065);
+  const crest=wavefront(group);
   const waves=[-1,1].map(()=>ring(group,"#ffdea1",.018));
-  const rocks=rims.map(()=>projectile(group));
+  const material=carvedMaterial(),wake=trails(group);
+  const boulderMesh=stone(group,material,false);
+  const magma=stone(group,material,true);
+  const ice=spear(group,material);
+  const rocks=rims.map((_,i)=>{
+    const root=new T.Group();
+    group.add(root);
+    const salvo=i?magma.clone():magma,shard=i?ice.clone():ice;
+    root.add(salvo,shard);
+    if(i===1) root.add(boulderMesh);
+    return {root,salvo,shard,light:halo(root,0,0,0,6,"#ff7841",.86)};
+  });
   const columns=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial(),16);
   columns.frustumCulled=false;
   group.add(columns);
-  const punch=new T.Group();
-  group.add(punch);
-  const knuckle=new T.DodecahedronGeometry(1.58);
-  const rockMat=new T.MeshBasicMaterial({color:"#736591"});
-  for(let i=0;i<4;i++) {
-    const finger=new T.Mesh(knuckle,rockMat);
-    finger.position.set((i-1.5)*2,0,0);
-    finger.scale.set(1,1.42,1.37);
-    punch.add(finger);
-  }
-  const cuff=new T.Mesh(new T.CylinderGeometry(3.8,3.4,1.16,8),new T.MeshBasicMaterial({color:"#ffbc3e"}));
-  const forearm=new T.Mesh(new T.CylinderGeometry(3.35,2.75,16,7),rockMat);
-  forearm.position.y=-9;
-  cuff.position.y=-2;
-  punch.add(cuff,forearm);
+  const punch=stoneFist(group,material);
   const rails=[-1,1].map(()=>{
     const rail=new T.Mesh(new T.BoxGeometry(.21,.21,1),new T.MeshBasicMaterial({color:"#ff8141"}));
     group.add(rail);
@@ -60,7 +189,7 @@ export function createHazards(stage) {
   });
   const scratch=new T.Object3D(),source=v(),target=v(),dir=v(),grip=v();
   let current=null;
-  return function update(s,p,actor,time) {
+  return function update(s,p,actor,time,reduced=false) {
     group.visible=!!s;
     if(!s) {current=null;return;}
     const u=clamp((s.age-s.tell)/(s.duration-s.tell),0,1);
@@ -68,19 +197,24 @@ export function createHazards(stage) {
     const a=s.from,fan=s.shape==="fan",plane=s.shape==="plane";
     const risk=danger(s,p);
     const radius=plane?11:s.radius;
+    const pulse=reduced?0:.5+.5*Math.cos(time*9);
     for(let i=0;i<3;i++) {
       const rim=rims[i],offset=(i-1)*10;
       rim.visible=fan||i===1;
       rim.position.set(plane?p.x:s.x+s.dz*offset,s.y-.65,plane?p.z:s.z-s.dx*offset);
       rim.material.color.set(risk?"#ff6853":"#52ffd2");
+      rim.material.opacity=risk?.8+.18*pulse:.65;
       rim.scale.setScalar(radius);
     }
     timer.position.copy(rims[1].position);
     timer.scale.setScalar(radius*(1-s.age/s.duration));
-    surge.visible=plane;
+    crest.visible=surge.visible=plane;
     if(plane) {
       surge.position.set(a.x,s.y,a.z);
       surge.scale.setScalar(2+(s.range-2)*u);
+      surge.material.opacity=.4+.55*smoothstep(prep,.42,1);
+      crest.position.copy(surge.position);
+      crest.scale.set(surge.scale.x,s.radius,surge.scale.x);
     }
     waves.forEach((w,i)=>{
       w.visible=plane||s.shape==="column";
@@ -123,9 +257,11 @@ export function createHazards(stage) {
       else actor.core.getWorldPosition(grip);
       current=s;
     }
-    rocks.forEach(({group,stone,seams,ice,light},i)=>{
-      group.visible=fan || (boulder && i===1);
-      if(!group.visible) return;
+    wake.reset(a.color);
+    boulderMesh.visible=boulder;
+    rocks.forEach(({root,salvo,shard,light},i)=>{
+      root.visible=fan || (boulder && i===1);
+      if(!root.visible) return;
       const side=i-1;
       source.copy(grip);
       if(boulder) {
@@ -138,19 +274,16 @@ export function createHazards(stage) {
       }
       target.copy(rims[i].position);
       target.y=s.y+2;
-      group.position.lerpVectors(source,target,u);
-      group.position.y+=Math.sin(u*Math.PI)*s.arc;
-      group.scale.setScalar((boulder?3.6:1.85)*smoothstep(prep,0,.36));
-      stone.visible=seams.visible=s.kind!=="ice";
-      ice.visible=!stone.visible;
+      path(root.position,source,target,s.arc,u);
+      const size=(boulder?3.6:1.85)*smoothstep(prep,0,.36);
+      root.scale.setScalar(size);
+      salvo.visible=s.kind==="salvo";
+      shard.visible=s.kind==="ice";
       light.material.color.set(a.color);
-      seams.material.color.set(a.color);
-      stone.material.color.set(boulder?"#615278":"#eb481a");
-      if(ice.visible) ice.quaternion.setFromUnitVectors(up,dir.subVectors(target,source).normalize());
-      else {
-        stone.rotation.set(time*1.6,time*2,side);
-        seams.rotation.copy(stone.rotation);
-      }
+      if(shard.visible) shard.quaternion.setFromUnitVectors(up,dir.subVectors(target,source).normalize());
+      else (boulder?boulderMesh:salvo).rotation.set(time*1.6,time*2,side);
+      if(!reduced && u>0) wake.trace(source,target,s.arc,u,shard.visible?size*.52:size);
     });
+    wake.finish();
   };
 }

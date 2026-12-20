@@ -36,8 +36,11 @@ export function danger(s,p) {
   }
   return Math.hypot(x,y,z)<s.radius;
 }
+export function vault(s) {
+  return s?.shape==="plane" || s?.shape==="fan";
+}
 export function warning(s,p) {
   if(!danger(s,p)) return s.label+" · Clear";
-  if(s.shape==="plane" || s.shape==="fan") return s.label+(s.y>31?" · Descend!":" · Rise!");
+  if(vault(s)) return s.label+" · Dash!";
   return s.label+(s.shape==="column" || s.shape==="lane"?" · Fly sideways!":" · Dodge!");
 }

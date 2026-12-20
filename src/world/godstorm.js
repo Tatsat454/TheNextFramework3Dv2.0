@@ -8,6 +8,7 @@ import { createDirector, performancePose, pickThrow } from "./godstorm/director.
 import { createRealm, realmHeight } from "./godstorm/realm.js";
 import { createHazards } from "./godstorm/hazards.js";
 import { danger, warning } from "./godstorm/patterns.js";
+import { createSmite } from "./godstorm/smite.js";
 import { tapGesture } from "./godstorm/taps.js";
 import { createCompanion, cloudSprite } from "./godstorm/pip.js";
 import "./godstorm/storm.css";
@@ -26,16 +27,8 @@ function interfaceLayer() {
     <div class="gs-vignette"></div>
     <div class="gs-warp"></div>
     <header>
-      <div class="gs-identity">
-        <svg width="36" height="46" viewBox="0 0 40 48" fill="none" aria-hidden="true">
-          <path d="M20 2 38 24 20 46 2 24Z" stroke="#ffe2a1" stroke-width="1.3"/>
-          <path d="M28 6 10 27h8l-5 15 18-22h-9Z" fill="#ffcf69"/>
-        </svg>
-        <div><b>GODSTORM</b><span class="gs-hearts" aria-label="Health"><i></i><i></i><i></i></span></div>
-      </div>
       <div class="gs-boss">
         <small></small><strong></strong>
-        <div class="gs-life" role="meter" aria-label="Titan health" aria-valuemin="0"><i></i></div>
       </div>
       <div class="gs-actions">
         <button data-key="sound" title="Toggle storm effects" aria-label="Storm sound"></button>
@@ -48,20 +41,19 @@ function interfaceLayer() {
     <div class="gs-warning" role="status"></div>
     <div class="gs-sight"></div>
     <footer>
-      <div class="gs-help"><kbd>WASD</kbd> Fly &nbsp; <kbd>Q / Shift</kbd> Rise / fall &nbsp; <kbd>E</kbd> Dash</div>
+      <div class="gs-help"><kbd>WASD</kbd> Fly &nbsp; <kbd>E</kbd> Dash &nbsp; <kbd>F</kbd> Dive</div>
       <div class="gs-pad">
-        <button data-key="forward" aria-label="Fly forward">▲</button>
+        <button data-key="forward" aria-label="Approach Titan">▲</button>
         <button data-key="left" aria-label="Fly left">◀</button>
-        <button data-key="backward" aria-label="Fly back">▼</button>
+        <button data-key="backward" aria-label="Fly away from Titan">▼</button>
         <button data-key="right" aria-label="Fly right">▶</button>
       </div>
       <div class="gs-buttons">
-        <button data-key="up" aria-label="Ascend">↑</button>
-        <button data-key="down" aria-label="Descend">↓</button>
+        <button data-key="dash">Dash</button>
         <button data-key="dive">Dive</button>
         <button data-key="ult" hidden>Stormcall</button>
       </div>
-      <div class="gs-help">Hold to charge · Double-click to dash &nbsp; <kbd>F</kbd> Dive</div>
+      <div class="gs-help">Hold to charge · Release to throw</div>
     </footer>
     <div class="gs-curtain" hidden><section>
       <small>GODSTORM</small><h2></h2><p></p>
@@ -71,8 +63,8 @@ function interfaceLayer() {
   document.body.appendChild(root);
   const $=sel=>root.querySelector(sel);
   return {root, intro:$(".gs-intro"), warning:$(".gs-warning"), boss:$(".gs-boss strong"),realm:$(".gs-boss small"),
-    meter:$(".gs-life"),warp:$(".gs-warp"),ult:$('[data-key="ult"]'),
-    hearts:[...root.querySelectorAll(".gs-hearts i")], sight:$(".gs-sight"),dive:$('[data-key="dive"]'),
+    warp:$(".gs-warp"),ult:$('[data-key="ult"]'),
+    dash:$('[data-key="dash"]'), sight:$(".gs-sight"),dive:$('[data-key="dive"]'),
     veil:$(".gs-vignette"),
     sound:$('[data-key="sound"]'), curtain:$(".gs-curtain"), retry:$('[data-key="retry"]'),
     title:$(".gs-curtain h2"), score:$(".gs-curtain p")};
@@ -93,7 +85,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
   let companion,escort,champion=false;
   try {champion=!!localStorage.getItem("godstorm-dimensions-time");} catch {}
   let dash=0,ultimate=false;
-  let actors,hero,fx,realm,hazards,active=false,paused=false,clock=0,accumulator=0,queued=null;
+  let actors,hero,fx,realm,hazards,smite,active=false,paused=false,clock=0,accumulator=0,queued=null;
   let oldFov,oldNear,fogStart,fogEnd,shown="",safeTime=0,waitForRelease=false;
   const spot=v(),hand=v(),start=v(),end=v(),core=v();
   const director=createDirector(camera,realmHeight);
@@ -142,8 +134,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
         const heavy=damage>=3;
         fx.cast(point||core,battle.attack?.kind==="ultimate"?2.45:heavy?1.65:1);
         director.impact(heavy ? .89 : .38,heavy);
-        signal=(battle.attack?.kind==="ultimate"?"Stormcall":battle.attack?.kind==="dive"?"Dive":battle.attack?.core?"Core hit":"Hit")+"  −"+damage;
-        safeTime=.62;
+        safeTime=0;
       } else {
         fx.burst(core,target.color,15);
         if(battle.last) { fx.cast(core,2.7);director.impact(1.46,true); }
@@ -151,7 +142,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     }
     if(event==="hit" || event==="dodge") {
       fx.burst(spot.copy(target),target.from.color,31);
-      if(event==="hit") director.impact(1.06);
+      if(event==="hit") {director.impact(1.06);signal=battle.player.hp===1?"Last chance!":"";safeTime=1;}
       else {signal="";safeTime=0;}
     }
   });
@@ -165,6 +156,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     queued=firing=null;
     plunge=flightStart=false;
     battle.charge=0;
+    if(battle.attack) battle.attack.follow=null;
     for(const key of Object.keys(input)) input[key]=false;
   }
   function reset(reveal) {
@@ -185,10 +177,11 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     if(active) return;
     if(!hero) {
       hero=makeZeus(stage,mat);
-      hero.root.scale.setScalar(1.23);
+      hero.root.scale.setScalar(1.12);
       actors=battle.titans.map((d,i)=>makeTitan(stage,d,i));
       fx=stormEffects(stage,hero.weapon);
       realm=createRealm(stage);
+      smite=createSmite(stage);
       hazards=createHazards(stage);
       companion=createCompanion(stage);
     }
@@ -255,10 +248,10 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     if(battle.crossing || ["reveal","finale"].includes(battle.phase)) battle.tick(0,{skip:true});
   }
   const keyActions={KeyW:"forward",ArrowUp:"forward",KeyS:"backward",ArrowDown:"backward",
-    KeyA:"left",ArrowLeft:"left",KeyD:"right",ArrowRight:"right",KeyQ:"up",ShiftLeft:"down",ShiftRight:"down"};
+    KeyA:"left",ArrowLeft:"left",KeyD:"right",ArrowRight:"right"};
 
   function fireStart(id) {
-    if(battle.falling || firing!==null || queued || (battle.attack && id==="Space")) return;
+    if(battle.falling || firing!==null || queued || (battle.attack && !battle.attack.landed && id==="Space")) return;
     firing=id;
   }
   function release(id,cancel=false,e=null) {
@@ -270,7 +263,10 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
       const aim=pickThrow(camera,actors,battle.titans,cursor.x,cursor.y);
       aim.exposed=aim.target?.open>0;
       aim.power=battle.charge;
-      queued=e?taps.finish(e,aim):aim;
+      // No attack to dash through during the counter window. Commit a
+      // successful aim immediately instead of waiting for a second tap.
+      if(aim.exposed && aim.core) {taps.reset();queued=aim;}
+      else queued=e?taps.finish(e,aim):aim;
     }
   }
   function aimAt(e) {
@@ -299,7 +295,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
       return;
     }
     if(battle.phase!=="fight" || battle.crossing || battle.falling) return;
-    if(e.code==="KeyE") dash=cursor.x<0?-1:1;
+    if(e.code==="KeyE") {dash=cursor.x<0?-1:1;taps.reset();}
     if(e.code==="KeyU" && firing===null) ultimate=true;
     if(e.code==="KeyF" && firing===null) plunge=true;
     if(e.code==="Space") fireStart(e.code);
@@ -316,7 +312,13 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     if(paused || !ui.curtain.hidden) return;
     if(battle.phase!=="fight" || battle.crossing || battle.falling) return;
     if(button) {
-      if(!["left","right","up","down","forward","backward"].includes(action)) return;
+      if(action==="dash") {
+        dash=cursor.x<0?-1:1;
+        taps.reset();
+        e.preventDefault();
+        return;
+      }
+      if(!["left","right","forward","backward"].includes(action)) return;
       held.set(e.pointerId,action);
     } else {
       if(firing!==null) return;
@@ -346,6 +348,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     if(key==="pause") pause();
     if(key==="retry") retry();
     if(paused || battle.phase!=="fight") return;
+    if(key==="dash" && e.detail===0) dash=cursor.x<0?-1:1;
     if(key==="dive" && firing===null) plunge=true;
     if(key==="ult" && firing===null) ultimate=true;
   });
@@ -400,7 +403,8 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
         battle.round===1?"Pip joined you! Use Stormcall on an open core.":"Stormcall now restores one heart.");
     }
     ui.root.classList.toggle("gs-finale",battle.phase==="finale");
-    ui.root.classList.toggle("gs-playing",battle.phase==="fight" && !paused && !crossing);
+    ui.root.classList.toggle("gs-playing",battle.phase==="fight" && !paused && !crossing && !battle.falling);
+    ui.root.classList.toggle("gs-collapse",!!battle.falling);
     const fell=battle.titans.filter(t=>!t.hp).length;
     const state=paused?"paused":done && battle.finish>.94?battle.phase:"";
     if(state!==shown) {
@@ -413,7 +417,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
           if(best) record="  ·  Best "+best.toFixed(1)+" s";
         } catch { /* The round is still playable without storage. */ }
       }
-      put(ui.score,paused?"Double-tap or double-click to dash. Dodge just before impact to slow time. Aim at the open core, dive, or use Stormcall once per realm after Atlas. Wounded Titans attack twice.":
+      put(ui.score,paused?"Steer with WASD or the arrows. Zeus handles altitude. Press E or double-tap to dash through waves. Dodge at the last moment to slow time. Hold and release at the glowing core, press F to dive, or use Stormcall (U) once per realm after Atlas.":
         `${fell} of 3 Titans  ·  ${battle.perfects} perfect dodges  ·  ${battle.elapsed.toFixed(1)} s${record}${state==="victory"?" · Crowned Pip now flies beside your UFO!":""}`);
       put(ui.retry,paused?"Resume":"Play again");
       shown=state;
@@ -424,11 +428,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     put(ui.sound,audio.audible?"Sound on":"Sound off");
     put(ui.realm,"0"+(battle.round+1)+"  /  "+t.realm);
     put(ui.boss,t.name);
-    ui.meter.setAttribute("aria-valuemax",t.max);
-    ui.meter.setAttribute("aria-valuenow",t.hp);
-    ui.meter.firstElementChild.style.transform="scaleX("+t.hp/t.max+")";
-    ui.hearts.forEach((el,i)=>el.classList.toggle("lost",i>=battle.player.hp));
-    ui.veil.style.opacity=String(battle.flash*2.1);
+    ui.veil.style.opacity=String(battle.flash*2.1+(battle.player.hp===1?.13:0));
     ui.sight.style.left=(cursor.x+1)*50+"%";
     ui.sight.style.top=(1-cursor.y)*50+"%";
     ui.sight.style.setProperty("--power",battle.charge*360+"deg");
@@ -436,19 +436,19 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     ui.sight.classList.toggle("busy",!!battle.attack);
     ui.sight.classList.toggle("dashing",!!battle.dash);
     ui.sight.classList.toggle("recovering",battle.dashWait>0);
-    put(ui.dive,battle.diveWait>0?battle.diveWait.toFixed(1)+" s":"Dive");
+    ui.dash.disabled=!!battle.falling || battle.dashWait>0 || !!(battle.attack && battle.attack.kind!=="bolt");
     ui.dive.disabled=!!battle.falling || !!battle.attack || battle.diveWait>0 || firing!==null;
-    ui.ult.hidden=battle.round===0;
+    ui.ult.hidden=!battle.ultReady || !t.open;
     ui.ult.disabled=!battle.ultReady || !t.open || !!battle.attack || !!battle.dash || firing!==null;
-    put(ui.ult,battle.ultReady?"Stormcall · U":"Stormcall used");
+    put(ui.ult,"Stormcall · U");
     const shot=battle.incoming;
     const open=battle.titans.find(t=>t.open>0);
     ui.warning.classList.toggle("danger",!!shot && danger(shot,battle.player));
     ui.warning.classList.toggle("exposed",!!open);
-    put(ui.warning,done?"":!battle.started?"Double-tap to dash · Strike the open core":
+    put(ui.warning,done?"":!battle.started?"Dodge the attack, then strike the core":
       battle.slow>0?"Perfect dodge!":battle.attack?.kind==="ultimate"?"Stormcall!":
-      battle.falling?battle.falling.name+" falls":battle.followUp?"One more!":shot?warning(shot,battle.player):
-      open?open.name+" · "+(battle.charge===1?"Release at core":"Hit the core")+" · "+open.open.toFixed(1)+"s":
+      battle.falling?"":battle.followUp?"One more!":shot?warning(shot,battle.player):
+      open?(battle.charge===1?"Release at the core":"Strike the glowing core"):
       safeTime>0?signal:battle.charge===1?"Charged · Wait for an opening":"");
   }
 
@@ -502,7 +502,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
       a.root.visible=i===battle.selected;
       if(a.root.visible) a.pose(time,battle.titans[i],shot,p,entrance);
     });
-    hazards(shot,p,shot && actors[battle.titans.indexOf(shot.from)],time);
+    hazards(shot,p,actors[battle.selected],time,reduced.matches);
     const channel=intro ? smooth(battle.reveal,.76,1.21)*(1-smooth(battle.reveal,1.56,1.99)):
       battle.last ? smooth(battle.finish,.18,.91)*(1-smooth(battle.finish,1.29,1.55)):0;
     fx.gather(hand,reduced.matches?0:channel,time);
@@ -521,6 +521,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     const clear=battle.last?smooth(battle.finish,SMITE,4.23):0;
     director.frame(battle,delta,clock,reduced.matches);
     fx.update(delta,time,progress,reduced.matches,clear,battle.dash,p);
+    smite(battle,reduced.matches);
     realm(time,camera,clear,battle.titans,battle.selected);
     companion(battle,time,camera,actors[battle.selected],reduced.matches);
     hud();

@@ -27,10 +27,10 @@ function firmament() {
       void main(){
         vec3 d=normalize(ray);
         vec2 uv=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)));
-        vec2 q=uv*vec2(3.,9.)+vec2(.018*time,0.);
+        vec2 q=vec2(d.x*3.+d.z*1.7+.018*time,uv.y*9.+d.z*1.3);
         float n=noise(q)*.54+noise(q*2.72)*.27+noise(q*6.1)*.14+noise(q*15.)*.05;
         float fog=exp(-abs(d.y+.13+(n-.5)*.32)*3.7);
-        vec2 star=uv*153.;
+        vec2 star=vec2(d.x+.48*d.z,uv.y+.31*d.z)*153.;
         float stars=step(.966,hash(floor(star)))*(1.-smoothstep(.0,.16,length(fract(star)-.5)));
         vec3 col;
         if(realm<.5){
@@ -43,7 +43,7 @@ function firmament() {
         } else if(realm>1.5) {
           col=mix(vec3(.006,.013,.086),vec3(.14,.39,.62),fog)+stars*.95;
           float a=uv.y-.15-.14*sin(uv.x*3.+time*.21)-.047*sin(uv.x*11.+time*.26);
-          float curtain=exp(-abs(a)*10.)*(.55+.45*noise(vec2(uv.x*92.,time*.19)));
+          float curtain=exp(-abs(a)*10.)*(.55+.45*noise(vec2(d.x*92.,time*.19)));
           col+=mix(vec3(.04,1.,.64),vec3(.46,.21,1.),.5+.5*sin(uv.x*5.))*curtain;
           float moon=length(d-normalize(vec3(.45,.09,-1.)));
           col+=vec3(.54,.89,1.)*(.018/(.03+moon)+1.-smoothstep(.1,.103,moon));
@@ -58,8 +58,12 @@ function firmament() {
           col=mix(col,vec3(.034,.015,.072),1.-smoothstep(.124,.132,r));
           col+=vec3(1.,.66,.29)*.72*(1.-smoothstep(.0005,.0018,abs(r-.17)));
         }
-        vec3 dawn=mix(vec3(1.,.67,.39),vec3(.13,.46,.95),smoothstep(-.34,.65,d.y))+.2*n;
-        gl_FragColor=vec4(mix(col,dawn,clearSky),1.);
+        // Daybreak opens from the horizon and catches the cloud edges.
+        float haze=smoothstep(.39,.62,n-d.y*.43);
+        vec3 dawn=mix(vec3(1.,.54,.22),vec3(.06,.31,.76),smoothstep(-.26,.62,d.y));
+        dawn=mix(dawn,vec3(1.,.91,.69),.76*haze);
+        dawn+=vec3(1.,.76,.34)*.29*pow(max(0.,1.-abs(d.y-.08)),8.);
+        gl_FragColor=vec4(mix(col,dawn,smoothstep(.0,1.,clearSky*1.4-.4*abs(d.y))),1.);
         #include <colorspace_fragment>
       }`
   });

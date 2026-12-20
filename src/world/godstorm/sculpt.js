@@ -210,20 +210,23 @@ export function makeZeus(parent,mat) {
   return {root:hero,hand,weapon,pose(time,motion={}) {
     const {wind=0,throwing=0,fly=0,bank=0,dive=0,lift=0,hurt=0,grip=1,charge=0,pitch=0}=motion;
     const breath=Math.sin(time*2.32), sway=Math.sin(time*1.65);
+    // Lead upward with the chest and fist, tuck on descent. Ease out
+    // the flight pose during a cast to preserve the hand release point.
+    const rise=(motion.climb||0)*(1-Math.min(1,wind+throwing+dive));
     const thrust=throwing+.77*dive;
-    waist.position.set(.14*sway-.38*wind+.32*thrust,2.28+.14*breath-.43*wind+.42*lift-.34*thrust,
+    waist.position.set(.14*sway-.38*wind+.32*thrust,2.28+.14*breath-.43*wind+.42*lift-.34*thrust+.38*rise,
       -.42*wind+.67*thrust+.24*fly);
-    waist.rotation.set(.07*breath-.21*wind+.33*throwing+.24*fly+.61*dive-.29*hurt-.16*lift,
+    waist.rotation.set(.07*breath-.21*wind+.33*throwing+.24*fly+.61*dive-.29*hurt-.16*lift-.31*rise,
       -.48*wind+.59*throwing+.1*sway,.11*sway+.19*wind-.22*thrust+.29*bank);
-    neck.rotation.set(-.04*breath+.19*wind-.3*throwing-.29*dive-.22*fly-pitch,
+    neck.rotation.set(-.04*breath+.19*wind-.3*throwing-.29*dive-.22*fly-pitch+.19*rise,
       .32*wind-.44*throwing-.08*sway,-.1*sway-.14*bank);
-    arm.root.rotation.set(-.22+.13*breath-.28*wind+.89*throwing-.64*dive-.22*lift,
-      -.42*wind+.77*throwing+.12*sway,-.09+.12*sway-.41*wind+.4*throwing-.52*lift);
+    arm.root.rotation.set(-.22+.13*breath-.28*wind+.89*throwing-.64*dive-.22*lift+.24*rise,
+      -.42*wind+.77*throwing+.12*sway,-.09+.12*sway-.41*wind+.4*throwing-.52*lift-.46*rise);
     elbow.rotation.set(-.19*wind+.24*throwing+.12*sway,.09*breath,-.2*wind+.28*throwing);
-    off.root.rotation.set(-.86*wind+.68*thrust+.18*breath+.38*fly,-.38*wind+.35*thrust,
-      .14*breath+.44*wind+.28*dive+.65*lift-.2*throwing);
-    cloud.root.rotation.set(.08*breath+.11*fly,time*.115,-.12*bank+.06*sway);
-    cloud.root.scale.set(1+.13*wind+.11*bank*bank,1-.16*wind+.12*thrust,1+.24*dive);
+    off.root.rotation.set(-.86*wind+.68*thrust+.18*breath+.38*fly+.25*rise,-.38*wind+.35*thrust,
+      .14*breath+.44*wind+.28*dive+.65*lift-.2*throwing-.47*rise);
+    cloud.root.rotation.set(.08*breath+.11*fly-.14*rise,time*.115,-.12*bank+.06*sway);
+    cloud.root.scale.set(1+.13*wind+.11*bank*bank,1-.16*wind+.12*thrust+.12*rise,1+.24*dive);
     hero.rotation.z=bank*.15;
     weapon.visible=grip>0;
     weapon.scale.setScalar(grip*(1+.46*charge));
@@ -307,62 +310,108 @@ export function makeTitan(parent,definition,index) {
   arms[1].add(fist);
   mat.uniforms.element.value.set(color);
   const smooth=T.MathUtils.smoothstep;
+  const atlas=index===1,rime=index===2,cinder=index===0;
   return {root,core,fist,pose(t,actor,shot,player,entrance=0) {
     const f=actor.fall,alive=actor.hp>0;
-
     root.visible=f<1;
     const attack=shot?.from===actor?shot:null;
-    const u=attack?attack.age/attack.tell:0;
-    if(player && alive) {
-      const face=attack||player;
-      root.rotation.y=Math.atan2(face.x-x,face.z-z);
-    }
-    const dash=attack?.kind==="rush"?smooth(attack.age,attack.tell,attack.duration):0;
     const retreat=actor.rebound;
-    const path=dash?attack:retreat?.shot;
-    const rush=dash || (retreat?1-smooth(retreat.age,0,.47):0);
-    const reach=path?Math.max(0,path.range-9)*rush:0;
+    const path=attack?.kind==="rush"?attack:retreat?.shot;
+    const u=attack?attack.age/attack.tell:0;
+    const flight=attack?(attack.age-attack.tell)/(attack.duration-attack.tell):0;
+    const rush=retreat?1-smooth(retreat.age,0,.47):path?smooth(flight,0,1):0;
+    // Keep Cinder's leading shoulder at the end of the marked lane. The
+    // pivot stays behind the strike even at point-blank range.
+    const reach=path?Math.max(0,path.range-size*5.2)*rush:0;
     root.position.x=x+(path?.dx||0)*reach;
     root.position.z=z+(path?.dz||0)*reach;
-    const slam=attack?.kind==="quake" || attack?.shape==="column";
-    const scoop=attack?.kind==="boulder"?smooth(u,0,.3)*(1-smooth(u,.32,.8)):0;
-    const wind=smooth(u,index===1&&!slam?.29:0,.83)*(1-smooth(u,.84,1.08));
-    const cast=smooth(u,.83,1.1)*(1-smooth(u,1.12,1.64));
+    if(player && alive) {
+      const mark=attack||retreat?.shot||player;
+      const locked=Math.atan2(mark.x-x,mark.z-z);
+      const delta=Math.atan2(player.x-x,player.z-z)-locked;
+      const turn=path?retreat?1-rush:0:smooth(flight,.42,1);
+      root.rotation.y=locked+turn*Math.atan2(Math.sin(delta),Math.cos(delta));
+    }
+
+    // The hand reaches the release pose at the tell, independent of tempo.
+    // Use projectile travel for recovery so a fast second attack still
+    // begins with the feet planted and the last follow-through finished.
+    const kind=attack?.kind;
+    const boulder=kind==="boulder",slam=kind==="quake"||kind==="fist"||kind==="eruption";
+    const sweep=kind==="ice",trap=kind==="blizzard";
+    const scoop=boulder?smooth(u,0,.3)*(1-smooth(u,.32,.68)):0;
+    const drive=smooth(u,slam?.73:.78,1);
+    const wind=smooth(u,boulder?.28:0,.7)*(1-drive);
+    const cast=drive*(1-smooth(flight,slam?.19:.09,.79));
+    const follow=Math.sin(Math.PI*smooth(flight,0,.48));
     const dazed=smooth(actor.open,0,.32)*(1-smooth(actor.open,3.42,3.7));
-    const recoil=actor.hit*1.2;
+    const recoil=.31*smooth(actor.hit,0,.19)*(1-smooth(actor.hit,.19,.25));
     const breathe=alive?Math.sin(t*1.9+index):0;
-    const kneel=index===1?smooth(f,.09,.43):0;
-    const crash=index===1?smooth(f,.36,.63):0;
-    const rupture=index===0?smooth(f,.39,.83):0;
-    const shatter=index===2?smooth(f,.45,.68):0;
-    const collapse=Math.max(rupture,shatter,smooth(f,.68,1));
-    const lock=index===2?smooth(f,0,.35):0;
+    // Match the three rupture cues. Atlas buckles and strikes the floor,
+    // Rime locks up and shears apart, Cinder implodes before venting.
+    const kneel=atlas?smooth(f,.06,.35):0;
+    const crash=atlas?smooth(f,.37,.59):0;
+    const rebound=atlas?Math.sin(Math.PI*smooth(f,.59,.78)):0;
+    const lock=rime?smooth(f,0,.26):0;
+    const pressure=cinder?smooth(f,0,.35)*(1-smooth(f,.37,.52)):0;
+    const rupture=cinder?smooth(f,.39,.74):0;
+    const shatter=rime?smooth(f,.45,.74):0;
+    const breakaway=rupture+shatter;
+    const collapse=smooth(f,atlas?.77:rime?.53:.47,atlas?1:.9);
     root.scale.setScalar(size*(1-.99*collapse));
-    root.position.y=y-size*(crash*.9+collapse*2+entrance*.94);
+    root.position.y=y-size*collapse*2;
     if(path) root.position.y+=rush*(path.y-y-size*11)+Math.sin(rush*Math.PI)*6;
-    base.root.scale.y=1-.51*kneel;
-    torso.root.position.y=7.35+.22*breathe-3.55*kneel-2.65*scoop-1.18*dazed-1.43*crash;
-    torso.root.rotation.set(.055*breathe-recoil+.54*scoop-.39*wind+(slam?.8:.34)*cast+
-      -.27*entrance+.43*rush+.18*dazed+.34*kneel+1.03*crash-.42*lock-.72*rupture,
-      .075*breathe-.42*wind+.41*cast+.28*scoop-.3*recoil,.14*scoop-.17*wind+.13*cast+.21*crash);
-    mat.uniforms.flare.value=Math.pow(actor.hit*4,2)*.42+.08*wind;
-    mat.uniforms.fracture.value=Math.min(1,(index===1?.46:1)*smooth(f,0,.39)+wind*.23+cast*.16);
+    const crouch=2.48*scoop+(slam?2.65*cast:0)+(path?1.42*wind:0)+1.18*dazed+
+      (atlas?1.2:.35)*entrance+3.55*kneel+.26*crash-.46*rebound+1.46*pressure;
+    base.root.scale.y=1-crouch/7.35;
+    torso.root.position.y=7.35+.2*breathe-crouch+rupture*8;
+    const pitch=path?.36*wind+.37*rush:slam?-.35*wind+.73*cast:
+      .46*scoop-.32*wind+.23*cast+.11*follow;
+    const twist=boulder?.47*wind-.42*cast:sweep?-.53*wind+.43*cast:path?-.51*wind+.44*rush:0;
+    torso.root.rotation.set(.04*breathe-recoil+pitch-.25*entrance+.13*dazed+
+      .32*kneel+.78*crash-.21*rebound-.42*lock+.56*pressure-1.17*rupture,
+      .054*breathe+twist-.35*recoil+(cinder?-.51:rime?.24:0)*entrance+.91*shatter,
+      (boulder?-.22*scoop+.17*wind-.17*cast:0)+.06*crash-.27*pressure+.62*shatter);
+    mat.uniforms.flare.value=Math.pow(actor.hit*4,2)*.42+.08*wind+.36*pressure+.17*breakaway;
+    // Persistent fissures make a wounded Titan readable without a meter.
+    const wounds=alive?(1-actor.hp/actor.max)*.24:0;
+    mat.uniforms.fracture.value=Math.min(1,wounds+(atlas?.55:1)*smooth(f,0,atlas?.59:.36)+wind*.23+cast*.16);
     const spread=alive?smooth(actor.open,0,.2)*(1-smooth(actor.open,3.46,3.7)):1;
     plates.forEach((plate,i)=>{
       const side=i?1:-1,split=spread;
-      plate.position.set(side*(.88+split*2.36),3.72-.53*split,4.08-.9*split);
-      plate.rotation.set(0,side*split*.72,side*split*-.57);
+      plate.position.set(side*(.88+split*2.36+breakaway*12),3.72-.53*split+side*breakaway*6,4.08-.9*split+breakaway*8);
+      plate.rotation.set(breakaway*4,side*split*.72,side*(-split*.57+breakaway*3));
     });
-    glow.material.opacity=actor.open?.95:.09;
-    glow.scale.setScalar(actor.open?13+Math.sin(t*8):6);
-    glow.visible=f<.39;
+    glow.material.opacity=actor.open?.95:.09+.8*pressure+.39*lock;
+    glow.scale.setScalar(actor.open?13+Math.sin(t*8):6+16*pressure+6*lock);
+    glow.visible=f<(atlas?.59:rime?.45:.39);
     arms.forEach((arm,i)=>{
       const side=i?1:-1;
-      const raising=index===1&&!slam&&!i?.28:1;
-      arm.rotation.set(-.15-.06*breathe-2.18*wind*raising+(slam?.3:-.97)*cast*raising+
-        .31*scoop-.62*dazed-.77*lock-.92*kneel-.41*crash-1.39*rush-1.48*entrance,
-        -side*(.25*wind+.38*cast)+side*.25*dazed,
-        side*(.11+.3*wind+.69*dazed+lock*.84+1.58*rupture+.25*crash+.54*entrance));
+      // Boulders come out of the right hand. The other arm counters its
+      // weight. The ice sweep and flame rush lead with opposite shoulders.
+      let lift=1.28*wind+.93*cast,fan=1.05*wind+.26*cast;
+      if(boulder) {
+        lift=i?2.03*wind+1.45*cast-.15*scoop-.47*follow:.93*wind-.56*cast;
+        fan=i?.18*wind:.59*cast;
+      } else if(slam) {
+        const raised=kind!=="fist" || !i;
+        lift=raised?2.28*wind+.64*cast:.61*wind+.89*cast;
+        fan=(cinder?.86:.27)*wind;
+      } else if(trap) {
+        lift=1.81*wind+1.05*cast;
+        fan=1.09*wind-.24*cast;
+      } else if(sweep) {
+        lift=i?.45*wind+1.25*cast:1.39*wind+.49*cast;
+        fan=i?1.14*wind-.35*cast:.82*cast;
+      } else if(path) {
+        lift=i?-.71*wind+1.29*rush:.75*wind-.54*rush;
+        fan=.22*wind;
+      }
+      const salute=atlas?1.89:rime?.77:i?2.27:.43;
+      arm.rotation.set(-.15-.06*breathe-lift-.62*dazed-.77*lock-.85*kneel-.55*crash-
+        salute*entrance-.93*pressure+side*breakaway*3.7,
+        -side*(.17*wind+.32*cast)+side*(.25*dazed-.44*pressure),
+        side*(.11+fan+.69*dazed+lock*.84+1.58*rupture+.25*crash+(rime?1.18:.33)*entrance));
       arm.position.set(side*(4.8+rupture*16+shatter*20),4.46+rupture*9-shatter*6,rupture*7+shatter*4);
     });
   }};

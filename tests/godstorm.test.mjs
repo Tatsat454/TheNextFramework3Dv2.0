@@ -125,7 +125,7 @@ test("Atlas locks a boulder, blocks early shots and opens only after a dodge",()
   assert.equal(target.hp,target.max);
   assert.ok(events.includes("guard"));
   const y=b.incoming.y;
-  frame(b,41,{up:true});
+  frame(b,41,{right:true});
   assert.equal(b.incoming.y,y);
   frame(b,115);
   assert.equal(b.player.hp,3);
@@ -181,7 +181,10 @@ test("a full round, last Titan finisher, skip, replay and idle defeat",()=>{
     for(let n=0;n<5400 && b.phase==="fight";n++){
       const input={fire:true};
       const s=b.incoming;
-      if(s && danger(s,b.player)) input[s.shape==="column"?"right":s.y<31?"up":"down"]=true;
+      if(s && danger(s,b.player)) {
+        if(s.shape==="plane" || s.shape==="fan") input.dash=1;
+        else input.right=true;
+      }
       if(!b.attack && b.charge>=1 && b.titans[b.selected].open>0) {
         const target=b.titans[b.selected];
         input.aim={target,core:true,point:{x:target.x,y:target.y+12,z:target.z}};
@@ -233,7 +236,7 @@ test("crossing to Rime resets flight and ignores actions until the reveal ends",
   assert.equal(b.dash,null);
   frame(b,1,{skip:true});
   assert.equal(b.crossing,0);
-  frame(b,202,{backward:true,down:true});
+  frame(b,202,{backward:true});
   assert.ok(b.player.z<=41 && b.player.y>=13);
 });
 
@@ -327,7 +330,7 @@ test("a wounded boss must finish its combo before the counter window opens",()=>
   t.hp=4;
   frame(b,68,{fire:true});
   assert.equal(b.incoming.kind,"boulder");
-  frame(b,147,{up:true});
+  frame(b,147,{right:true});
   assert.ok(b.followUp && !b.incoming);
   frame(b,24);
   assert.equal(b.incoming.kind,"fist");
@@ -504,4 +507,161 @@ test("Stormcall cannot spend a charge against armor, or hit twice",()=>{
   assert.equal(t.hp,t.max-6);
   assert.equal(t.open,0);
   assert.equal(b.attack,null);
+});
+
+test("a manual throw released during bolt recovery fires once with its original aim",()=>{
+  const events=[];
+  const b=createBattle(realmHeight,(id,a)=>{ if(id==="release") events.push(a.point); });
+  b.reset(false);
+  b.nextShot=10;
+  const t=b.titans[b.selected];
+  throwAt(b,t);
+  frame(b,40);
+  assert.ok(b.attack.landed);
+  const first=b.attack;
+  const point={x:17,y:18,z:-34};
+  frame(b,1,{aim:{target:null,point,core:false,power:0}});
+  assert.equal(b.attack,first);
+  frame(b,90);
+  assert.deepEqual(events,[first.point,point]);
+  assert.equal(b.attack,null);
+  assert.equal(t.hp,t.max);
+});
+
+test("Zeus leads climbs with his throwing arm and banks only for lateral dodges",()=>{
+  const hero=makeZeus(new T.Group(),carvedMaterial());
+  const b=createBattle(realmHeight);
+  function pose(input,altitude=23,wave=false){
+    b.reset(false);
+    b.player.y=altitude;
+    if(wave) {
+      b.titans[1].turn=1;
+      b.incoming=telegraph(b.titans[1],b.player);
+    }
+    frame(b,9,input);
+    const motion=performancePose(b,{});
+    hero.pose(0,motion);
+    return {...motion,hand:hero.hand.getWorldPosition(new T.Vector3())};
+  }
+  const up=pose({forward:true},13), down=pose({forward:true},47);
+  assert.ok(up.hand.y>down.hand.y+1);
+  for(const sign of [-1,1]){
+    const vertical=pose({dash:sign},sign>0?23:40,true);
+    assert.equal(Math.abs(vertical.bank),0);
+    assert.ok(sign*vertical.climb>1);
+    const side=pose({dash:sign});
+    assert.ok(sign*side.bank>1);
+    assert.equal(side.climb,0);
+    const forward=pose({dash:sign,forward:sign>0,backward:sign<0});
+    assert.ok(sign*forward.fly>1);
+    assert.ok(Math.abs(forward.bank)<.001);
+  }
+});
+
+test("a buffered throw never survives a battle reset",()=>{
+  const b=createBattle(realmHeight);
+  b.reset(false);
+  const t=b.titans[b.selected];
+  throwAt(b,t);
+  frame(b,40);
+  throwAt(b,t);
+  assert.ok(b.attack.follow);
+  b.reset(false);
+  frame(b,60,{forward:true});
+  assert.equal(b.attack,null);
+});
+test("Zeus tracks distance and levels out at the target without altitude input",()=>{
+  const b=createBattle(realmHeight);
+  for(const [index,t] of b.titans.entries()){
+    b.reset(false);
+    b.selected=index;
+    b.nextShot=100;
+    const p=b.player;
+    frame(b,120,{backward:true});
+    const far=p.y;
+    frame(b,150,{forward:true});
+    assert.ok(p.y>far+6);
+    t.open=OPEN;
+    frame(b,100);
+    assert.ok(Math.abs(p.y+4-t.y-11*t.size)<.1);
+    assert.ok(Math.abs(p.vy)<.1);
+    assert.equal(b.selected,index);
+    assert.equal(t.hp,t.max);
+  }
+});
+
+test("an automatic climb never dodges for an idle player, a steered dash clears every wave and volley",()=>{
+  const b=createBattle(realmHeight);
+  for(const [index,t] of b.titans.entries()) for(const y of [15,26,43]) for(const evade of [false,true]){
+    b.reset(false);
+    b.selected=index;
+    b.started=true;
+    b.nextShot=0;
+    t.turn=index===1?1:0;
+    b.player.y=y;
+    frame(b,1);
+    const shot=b.incoming;
+    assert.ok(["quake","ice","salvo"].includes(shot.kind));
+    frame(b,50);
+    assert.ok(danger(shot,b.player));
+    if(evade) frame(b,1,{right:true,dash:1});
+    frame(b,30);
+    if(evade) {
+      assert.ok(b.player.x>6);
+      assert.ok((b.player.y-shot.y)*(shot.y>31?-1:1)>shot.radius);
+      assert.equal(danger(shot,b.player),false);
+    }
+    frame(b,Math.ceil((shot.duration-shot.age)*60)+1);
+    assert.equal(b.player.hp,evade?3:2);
+    assert.equal(t.open>0,evade);
+    assert.ok(b.player.y>=13 && b.player.y<=49);
+  }
+});
+
+test("wide and portrait chase cameras keep every actual core in range during automatic flight",()=>{
+  const scene=new T.Group(),b=createBattle(realmHeight);
+  const actors=b.titans.map((t,i)=>makeTitan(scene,t,i));
+  for(const aspect of [16/9,390/844]){
+    const camera=new T.PerspectiveCamera(52,aspect,.5,2400);
+    const director=createDirector(camera,realmHeight);
+    for(const [i,t] of b.titans.entries()){
+      b.reset(false);
+      b.selected=i;
+      actors.forEach((a,k)=>a.root.visible=k===i);
+      t.open=OPEN;
+      b.nextShot=10;
+      b.player.y=i===1?15:42;
+      for(let n=0;n<180;n++) {
+        frame(b,1,{forward:n<83,right:n>=83});
+        director.frame(b,n?1/60:0,n/60,false);
+        if(n%6) continue;
+        actors[i].pose(n/60,t,null,b.player);
+        const spot=actors[i].core.getWorldPosition(new T.Vector3()).project(camera);
+        assert.ok(spot.z<1 && Math.abs(spot.x)<.75 && Math.abs(spot.y)<.75);
+        assert.ok(pickThrow(camera,actors,b.titans,spot.x,spot.y).core);
+        assert.ok(camera.matrixWorld.elements.every(Number.isFinite));
+      }
+    }
+  }
+});
+
+test("the final storm uses the altar once, clears on skip and respects reduced motion",async()=>{
+  const {createSmite}=await import("../src/world/godstorm/smite.js");
+  const scene=new T.Group(),update=createSmite(scene),b=createBattle(realmHeight);
+  const root=scene.getObjectByName("Olympian thunder");
+  const count=root.children.length;
+  Object.assign(b,{phase:"finale",last:b.titans[0],finish:2.9});
+  update(b,false);
+  assert.equal(root.visible,true);
+  assert.equal(root.position.z,b.last.z);
+  scene.updateMatrixWorld();
+  scene.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite)));
+  update(b,true);
+  assert.equal(root.visible,false);
+  b.tick(0,{skip:true});
+  update(b,false);
+  assert.equal(root.visible,false);
+  b.reset(false);
+  update(b,false);
+  assert.equal(root.children.length,count);
 });

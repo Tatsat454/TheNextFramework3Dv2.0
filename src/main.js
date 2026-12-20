@@ -927,7 +927,9 @@ if (document.documentElement.classList.contains("lumen-entry")) {
     vehicle.position.y=y+14;
     follow.state.phi=follow.state.targetPhi=.81;
   }else{
-    vehicle.teleport(GATE.x+(falls?6:0),GATE.z+(falls?7:25),Math.PI);
+    // Spawn inside the existing gate to preview combat without changing the island route.
+    const approach=view==="fight"?0:falls?7:25;
+    vehicle.teleport(GATE.x+(falls?6:0),GATE.z+approach,Math.PI);
     vehicle.position.y=falls?12:GATE.y;
     follow.state.phi=follow.state.targetPhi=falls?1.52:1.46;
   }

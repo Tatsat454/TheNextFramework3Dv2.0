@@ -31,10 +31,16 @@ export function performancePose(b,m) {
   m.bank=(-p.vx*Math.cos(angle)+p.vz*Math.sin(angle))/25;
   m.pitch=clamp(Math.atan2(enemy.y+enemy.size*11-p.y-5,Math.hypot(enemy.x-p.x,enemy.z-p.z)),-.51,.51);
   m.dive=m.throwing=0;
+  m.climb=clamp(p.vy/18,-1,1);
   if(b.dash) {
     const lean=Math.sin(Math.PI*b.dash.age/DASH);
-    m.bank=(b.dash.side||.5)*lean*1.6;
-    m.fly=lean*1.4;
+    // Project the actual dash onto the local axes. A vertical evade
+    // should lift the shoulders without rolling to an arbitrary side.
+    const {dx,dy,dz}=b.dash;
+    const span=Math.hypot(dx,dy,dz)||1;
+    m.bank=(-dx*Math.cos(angle)+dz*Math.sin(angle))/span*lean*1.6;
+    m.fly=(dx*Math.sin(angle)+dz*Math.cos(angle))/span*lean*1.4;
+    m.climb=dy/span*lean*1.35;
   }
   m.hurt=b.flash*3;
   m.grip=1;
@@ -46,7 +52,7 @@ export function performancePose(b,m) {
     m.throwing=smooth(t,1.27,1.75)*(1-smooth(t,1.99,2.83));
     m.grip=t<1.57?1:smooth(t,3.32,3.98);
     m.lift=smooth(t,2.87,4.2);
-    m.fly=m.bank=m.pitch=0;
+    m.fly=m.bank=m.pitch=m.climb=0;
   } else if(a?.kind==="ultimate") {
     m.wind=m.lift=smooth(a.age,0,.45)*(1-smooth(a.age,.65,1.12));
     m.charge=m.wind*1.5;
@@ -79,7 +85,7 @@ export function createDirector(camera,heightAt) {
     const goal=Math.atan2(enemy.x-p.x,enemy.z-p.z);
     const difference=goal-yaw;
     if(!dt || reduced || final || b.crossing) yaw=goal;
-    else yaw+=Math.atan2(Math.sin(difference),Math.cos(difference))*(1-Math.exp(-10*dt));
+    else yaw+=Math.atan2(Math.sin(difference),Math.cos(difference))*(1-Math.exp(-16*dt));
     forward.set(Math.sin(yaw),0,Math.cos(yaw));
     side.crossVectors(forward,up);
     subject.set(p.x,p.y+3.5,p.z);
@@ -87,24 +93,34 @@ export function createDirector(camera,heightAt) {
     const distance=Math.hypot(enemy.x-p.x,enemy.z-p.z);
     const dive=b.attack?.kind==="dive"?Math.sin(Math.PI*b.attack.age/DIVE):0;
     const narrow=clamp(1/camera.aspect-1,0,1.5);
-    const back=21+9*narrow+8*dive;
-    // Increase shoulder separation when the hero would cover the exposed
-    // chest at close range. Ease back on long portrait sight lines.
-    const close=1-smooth(distance,17,48);
-    const lateral=lerp(Math.min(9.5,13*camera.aspect+1.5),16.4,close);
-    // Clamp the elevation on both the chase boom and the optical axis.
+    const close=1-smooth(distance,18,50);
+    const incoming=b.incoming;
+    // Ease back with the wind-up. Keep the horizon and the actual chest
+    // in frame even during a lateral dash or a close-range dive.
+    const tell=incoming && !reduced ?
+      smooth(incoming.age,0,incoming.tell)*(1-smooth(incoming.age,incoming.tell,incoming.duration)):0;
+    const back=23+10*narrow+6*close+8*dive+3*tell;
+    const lateral=lerp(Math.min(11,13*camera.aspect+1.5),17.5,close);
     const pitch=clamp(Math.atan2(boss.y-subject.y,distance),-.8,.52);
     eye.copy(subject).addScaledVector(forward,-back).addScaledVector(side,lateral);
-    eye.y+=5.6+8.7*narrow-back*Math.tan(pitch);
+    eye.y+=6.6+6.5*narrow+3*close-back*Math.tan(pitch);
     eye.y=Math.max(eye.y,heightAt(eye.x,eye.z)+4);
-    const tracking=Math.cos(difference);
-    focus.copy(subject).addScaledVector(forward,distance).addScaledVector(side,-distance*.054*Math.min(camera.aspect,1));
-    focus.y=boss.y+1.15-4.1*narrow;
-    focus.addScaledVector(side,-close*2.6);
-    if(b.falling) focus.y-=enemy.size*5*smooth(b.falling.fall,.14,.69);
+    focus.copy(boss).addScaledVector(side,-distance*.055*Math.min(camera.aspect,1)-close*2);
+    focus.y+=1.1-2.9*narrow;
     eye.y=Math.min(eye.y,focus.y+(distance+back)*1.31);
-    if(tracking<0 && !final) focus.y=subject.y+1;
-    let fov=52+narrow*9+dive*9;
+    let fov=49+10*narrow+dive*10+close*5+tell*3;
+    if(b.falling) {
+      const f=b.falling.fall;
+      // Cut off the player's shoulder to the falling silhouette. Keep a
+      // clear sightline along one flank as the altar starts to sink.
+      const arc=lerp(.53,.19,smooth(f,0,1)),range=48+21*narrow+17*smooth(f,.24,1);
+      shot.copy(boss).addScaledVector(forward,-Math.cos(arc)*range).addScaledVector(side,Math.sin(arc)*range);
+      shot.y=lerp(16,35,smooth(f,.1,.93));
+      look.copy(boss);look.y-=enemy.size*6*smooth(f,.14,.78);
+      const mix=reduced?0:smooth(f,0,.22);
+      eye.lerp(shot,mix);focus.lerp(look,mix);
+      fov=lerp(fov,52+narrow*10,mix);
+    }
     if(b.phase==="reveal") {
       const t=b.reveal;
       if(t<2.72) {
@@ -117,7 +133,7 @@ export function createDirector(camera,heightAt) {
       } else {
         // Reverse to the sentinel, then descend to the playable composition.
         const wide=1-smooth(t,3.21,REVEAL);
-        shot.set(-24,16,19+narrow*28);
+        shot.set(-18,9,17+narrow*30);
         look.copy(boss);
         eye.lerp(shot,wide);
         focus.lerp(look,wide);
@@ -125,16 +141,16 @@ export function createDirector(camera,heightAt) {
     }
     if(b.crossing && !reduced) {
       const u=1-smooth(CROSSING-b.crossing,.54,CROSSING);
-      eye.lerp(shot.set(-19,14,16+18*narrow),u);
+      eye.lerp(shot.set(b.round===1?20:-20,10,18+24*narrow),u);
       focus.lerp(boss,u);
     }
     if(!reduced && b.dash) fov+=5*Math.sin(Math.PI*b.dash.age/DASH);
     if(final) {
       const t=b.finish;
-      if(t<1.57 || t>=3.31) {
-        const triumph=t>=3.31;
-        const arc=triumph?lerp(.71,-.38,smooth(t,3.31,5.15)):lerp(-.91,.19,smooth(t,0,1.57));
-        const back=(triumph?19:14)+narrow*7;
+      if(t<1.57 || t>=3.67) {
+        const triumph=t>=3.67;
+        const arc=triumph?lerp(.69,-.18,smooth(t,3.67,5.01)):lerp(-.91,.19,smooth(t,0,1.57));
+        const back=(triumph?17:14)+narrow*7;
         eye.copy(subject).addScaledVector(forward,Math.cos(arc)*back).addScaledVector(side,Math.sin(arc)*back);
         eye.y+=triumph?-3.4:-1.6;
         focus.copy(subject);
@@ -146,11 +162,16 @@ export function createDirector(camera,heightAt) {
         }
         fov=48+narrow*11;
       } else {
-        const pull=smooth(t,SMITE,3.31);
-        eye.copy(boss).addScaledVector(forward,-(27+14*pull+narrow*16)).addScaledVector(side,14-10*pull);
-        eye.y+=8+pull*10;
+        // Follow the straight throw into a low-angle impact. Pull away
+        // through the expanding lightning and hold the silhouette at dawn.
+        const pull=smooth(t,SMITE,3.62);
+        const radius=36+34*pull+18*narrow;
+        const arc=lerp(.51,.17,pull);
+        eye.copy(boss).addScaledVector(forward,-Math.cos(arc)*radius).addScaledVector(side,Math.sin(arc)*radius);
+        eye.y+=lerp(-12,11,pull);
         focus.copy(boss);
-        focus.y-=pull*7;
+        focus.y-=pull*8;
+        fov=52+narrow*12+6*pull;
       }
     }
     kick*=Math.exp(-12*dt);
