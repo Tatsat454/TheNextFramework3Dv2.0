@@ -1,3 +1,4 @@
+import { exitPose, templeDoors } from "./doors.js";
 import { makeBellmanPlaque, keepTaxiTrim } from "./observatory/bellman.js";
 import { buildObservatory, obstructs } from "./observatory.js";
 import * as THREE from "three";
@@ -158,9 +159,11 @@ export function createTempleOfTribulations(area, _heightAt, colliders, assets, o
   exteriorRoot.scale.setScalar(EXT_SCALE);
   exteriorGroup.add(exteriorRoot);
 
+  let moveDoor;
   if (assets?.temple) {
     const extModel = assets.temple.clone(true);
     styleModel(extModel);
+    moveDoor = templeDoors(extModel);
     exteriorRoot.add(extModel);
   }
 
@@ -416,12 +419,10 @@ export function createTempleOfTribulations(area, _heightAt, colliders, assets, o
     skip();
     for (const statue of interactiveStatues) statue.near = statue.fired = false;
     prompt = null;
-    const outPos = toExteriorWorld(0, 0, 14.2);
-    const outHeading = Math.atan2(sinY, cosY);
     onStateChange?.({
       inDungeon: false,
       dungeonGroup,
-      returnPose: { x: outPos.x, z: outPos.z, heading: outHeading },
+      returnPose: exitPose(area, 14.2 * EXT_SCALE),
     });
   };
 
@@ -485,6 +486,7 @@ export function createTempleOfTribulations(area, _heightAt, colliders, assets, o
   });
 
   return {
+    moveDoor,
     group: exteriorGroup,
     dungeonGroup,
     human,
@@ -523,7 +525,7 @@ export function createTempleOfTribulations(area, _heightAt, colliders, assets, o
         return {
           name: "Temple of Tribulations",
           line: "Enter the Grand Research Sanctuary",
-          hint: "Click or Press E to Enter",
+          hint: "Approach the doors or press E",
           prompt: false,
         };
       }

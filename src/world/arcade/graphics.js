@@ -137,3 +137,36 @@ export function lightbox(text,color,width=512,height=128) {
     glowText(ctx,text,w/2,h*.54,w*.89,color);
   });
 }
+// A single lit backdrop gives the shallow exterior shell a view down the
+// neon aisle without loading the full hall or its reflection pass outside.
+export function neonPassage(parent) {
+  const map = artwork(384,384,(ctx,w,h) => {
+    const glow = ctx.createRadialGradient(192,190,0,192,190,236);
+    glow.addColorStop(0,"#763886");
+    glow.addColorStop(1,"#0b0d2e");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0,0,w,h);
+    ctx.translate(192,190);
+    for (let i=-5; i<=5; i++) {
+      const top = -24 - ((i+6)*37)%65;
+      ctx.fillStyle = "#171944";
+      ctx.fillRect(i*16,top,15,104-top);
+      ctx.fillStyle = i%2 ? "#ff76bd" : "#61e6eb";
+      for (let k=0; k<6; k++) ctx.fillRect(i*16+3,top+4+k*8,5,2);
+    }
+    ctx.fillStyle="#181639";
+    ctx.fillRect(-192,64,384,135);
+    for(const r of [78,103,139,184]){
+      ctx.strokeStyle=ctx.shadowColor=r%2 ? "#fa368e" : "#28dafc";
+      ctx.shadowBlur=14;
+      ctx.lineWidth=4;
+      ctx.strokeRect(-r,-r,r*2,r*2);
+      ctx.lineWidth=1.3;
+      ctx.strokeStyle="#edfaff";
+      ctx.strokeRect(-r,-r,r*2,r*2);
+    }
+  });
+  const entry = panel(parent,map,0,1.93,2.378,2.65,2.67);
+  entry.visible=false;
+  return entry;
+}

@@ -67,7 +67,7 @@ function createPineGeometry() {
   return flatten(mergeGeometries(parts));
 }
 
-export function createVegetation({ terrain, random, colliders, avoid }) {
+export function createVegetation({ terrain, random, colliders, avoid, exits = [] }) {
   const group = new THREE.Group();
   const forestNoise = createNoise2D(random);
   const placed = [];
@@ -76,7 +76,7 @@ export function createVegetation({ terrain, random, colliders, avoid }) {
 
   const trees = [];
   const pines = [];
-  for (let attempt = 0; attempt < 30000 && trees.length + pines.length < 1150; attempt++) {
+  for (let attempt = 0; attempt < 30000 && placed.length < 1150; attempt++) {
     const x = (random() - 0.5) * WORLD_SIZE;
     const z = (random() - 0.5) * WORLD_SIZE;
     const h = terrain.heightAt(x, z);
@@ -88,8 +88,10 @@ export function createVegetation({ terrain, random, colliders, avoid }) {
     const scale = .95 + random() * .88;
     const entry = { x, z, y: h, scale, rotation: random() * Math.PI * 2 };
     placed.push(entry);
-    if (h > 17 || random() < 0.2) pines.push(entry);
-    else trees.push(entry);
+    const pine = h > 17 || random() < 0.2;
+    // Reserve the original sample so clearing an exit doesn't relocate the forest.
+    if (exits.some(p => (p.x-x)**2 + (p.z-z)**2 < 4.5**2)) continue;
+    (pine ? pines : trees).push(entry);
     colliders.push({ x, z, radius: 0.55 * scale });
   }
 

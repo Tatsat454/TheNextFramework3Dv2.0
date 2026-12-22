@@ -22,7 +22,7 @@
       <div class="intro-card">
         <h1>Tatsat's Resume <span>Life · Inspos</span></h1>
         <p class="lede">Mess around with the website, spot any bugs! Check out all the checkpoints! Connect with me and be sure to have fun!</p>
-        <button id="start" type="button">Start the engine</button>
+        <button id="start" type="button">Explore the island</button>
         <p class="keys-hint">or press Enter</p>
       </div>
     </section>
@@ -63,11 +63,12 @@
               <div class="menu-mode is-active" data-mode="land">
                 <p class="menu-section-title">Land Controls</p>
                 <ul class="menu-list">
-                  <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><em>Drive</em></li>
-                  <li><span><kbd>Shift</kbd></span><em>Boost</em></li>
-                  <li><span><kbd>R</kbd></span><em>Respawn</em></li>
+                  <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><em>Walk or drive</em></li>
+                  <li><span><kbd>F</kbd></span><em>Get in the nearby kart or step out</em></li>
+                  <li><span><kbd>Shift</kbd></span><em>Sprint or boost</em></li>
+                  <li><span><kbd>R</kbd></span><em>Return to the kart or respawn</em></li>
                   <li><span><kbd>Space</kbd></span><em>Jump</em></li>
-                  <li><span><kbd>V</kbd></span><em>Switch Kart · UFO</em></li>
+                  <li><span><kbd>V</kbd></span><em>Fly the UFO or switch to the kart</em></li>
                   <li><span>Touch</span><em>Stick steers + accelerates · A boost · jump / E · double-tap stick to switch</em></li>
                   <li><span><kbd>C</kbd></span><em>Camera mode</em></li>
                   <li><span><kbd>T</kbd></span><em>Skip day / night</em></li>
@@ -107,7 +108,7 @@
                 <li><span>Temple</span><em>Drag to look around. Press E near the orrery to align the planets. Visit all five projects to end the eclipse.</em></li>
                 <li><span>Market Row</span><em>Click a cabinet or press E to choose a game. Esc closes the cabinet first.</em></li>
                 <li><span>Toasts</span><em>Click story / link boxes when they light up to open projects.</em></li>
-                <li><span>Vehicles</span><em>Press V outdoors to hop Kart → UFO (double-tap the stick on mobile).</em></li>
+                <li><span>Vehicles</span><em>Press F beside the kart to drive. V switches to the UFO. On mobile, tap Drive kart or double-tap the stick to fly.</em></li>
                 <li><span>UFO</span><em>Fly with WASD, rise with Space and descend with Shift. Release to hover. Drag to look. Click or press Esc for the menu.</em></li>
                 <li><span>Beam</span><em>Hover 5–12 m above a FRAMEWORK letter and press L to lift it. Switch off to send it home.</em></li>
                 <li><span>Mobile</span><em>In flight, tap the scene to open the menu for Boost, Beam, Interact or Kart.</em></li>
@@ -157,6 +158,7 @@
         <div class="toast-progress" id="toast-progress"><i id="toast-progress-fill"></i></div>
       </div>
 
+      <button id="ride-kart" class="chip" type="button" hidden><kbd>F</kbd><span>Drive kart</span></button>
       <div class="chip speed"><span id="speed">0</span><small>km/h</small></div>
 
       <div class="dialogue" id="dialogue">

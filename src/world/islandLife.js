@@ -1,3 +1,4 @@
+import { porch } from "./village/porches.js";
 import * as T from "three";
 import { createStylizedMaterial,createTintedInstanceMaterial,setInstanceTints,flatten } from "./shading.js";
 import { assembly, TAU } from "./observatory/surfaces.js";
@@ -106,7 +107,7 @@ function buildings(group,terrain,colliders){
     fragmentPars:"varying vec4 c;",
     fragmentMain:"outColor=stylize(c.rgb,normal,vWorldPosition,0.,shadowMask)+c.rgb*c.a*uNight*.42;",
   });
-  const blades=[];
+  const blades=[], homes=[];
   const height=terrain.heightAt;
   function cottage(x,z,angle,roof,scale){
     const a=assembly(mat);
@@ -124,14 +125,14 @@ function buildings(group,terrain,colliders){
     }
     for(let i=0;i<8;i++)a.box(0,4.27+i*.23,0,5.4-i*.67,.24,4.9,wood);
     for(const y of [.28,3.84])a.box(0,y,0,5.9,.2,5.06,wood);
-    a.box(0,1.48,2.52,1.27,3.03,.24,blue);
-    a.box(0,1.99,2.65,.74,.88,.06,"#ffd86d",1);
     a.box(1.92,5.45,-1,.91,2.55,.91,"#9b5140");
     a.box(1.92,6.69,-1,1.12,.32,1.12,wood);
     const mesh=a.finish(group,"Cottage");
     mesh.position.set(x,height(x,z),z);mesh.rotation.y=angle;mesh.scale.setScalar(scale);
     mesh.castShadow=mesh.receiveShadow=true;
-    colliders.push({x,z,radius:3.35*scale});
+    const radius=3.35*scale;
+    homes.push(porch(mesh,mat,terrain,{id:"cottage-"+homes.length,depth:2.5,radius,color:blue}));
+    colliders.push({x,z,radius});
   }
   for(const s of [-1,1]){
     cottage(s*22,-5,-s*.85,s>0?tile:blue,1.25);
@@ -145,9 +146,10 @@ function buildings(group,terrain,colliders){
     tower.drum(4,3.54,11.5,cream,0,2.27,12);
     tower.drum(11.46,3.04,4.02,tile,0,.08,12);
     for(const y of [1,6,9.5]) tower.drum(y,3.6-y*.11,.35,wood,0,3.6-y*.11,12);
-    tower.box(0,1.46,3.24,1.43,3,.28,wood);
     const mill=tower.finish(group,"Windmill");
     mill.position.set(x,height(x,z),z);mill.scale.setScalar(size);mill.castShadow=true;
+    // Clover Mill overlooks a steep drop to the southeast. Face the level meadow.
+    if(blades.length===0) mill.rotation.y=-3*Math.PI/8;
     const rotor=assembly(mat);
     for(let i=0;i<4;i++){
       const theta=i*Math.PI/2;
@@ -159,11 +161,20 @@ function buildings(group,terrain,colliders){
     }
     rotor.add(new T.DodecahedronGeometry(.66),gold,0,0,0,.1);
     const hub=rotor.finish(mill,"Sails");
-    hub.position.set(0,8.96,3.71);hub.castShadow=true;
+    hub.position.set(0,8.96,3.71);
+    hub.scale.setScalar(.78); // Leave the front door clear as sails turn.
+    hub.castShadow=true;
+    const home=porch(mill,mat,terrain,{id:"mill-"+blades.length,depth:3.56,radius:size*3.54,color:tile});
+    homes.push(home);
     blades.push(hub);
     colliders.push({x,z,radius:size*3.54});
   }
-  return blades;
+  const beacon=new T.Group();
+  const {x,z}=terrain.features.lighthouse;
+  beacon.position.set(x,height(x,z),z);
+  group.add(beacon);
+  homes.push(porch(beacon,mat,terrain,{id:"beacon",depth:1.94,radius:3.4,yaw:Math.PI/2,rise:1,color:blue}));
+  return {blades,homes};
 }
 
 // Reuse the island's foliage, stone and stem batches. Keep the outlet clear.
@@ -217,7 +228,8 @@ export function createIslandLife(terrain,colliders,avoid){
   stream(group,f.river,f.northLake);
   stream(group,f.westRuns[0],f.lake);
   stream(group,f.westRuns[1]);
-  const rotors=buildings(group,terrain,colliders);
+  const {blades:rotors,homes}=buildings(group,terrain,colliders);
+  for(const home of homes) avoid.push({...home.at(home.threshold+2),radius:4});
   const batches=new Map();
   function put(shape,position,scale,color,rotation=[0,0,0]){
     if(!batches.has(shape))batches.set(shape,[]);
@@ -294,7 +306,7 @@ export function createIslandLife(terrain,colliders,avoid){
     mesh.receiveShadow=true;
     group.add(mesh);
   }
-  return {group,update(t){
+  return {group,homes,update(t){
     rotors.forEach((hub,i)=>{hub.rotation.z=.5*i+t*(.49+i*.054);});
   }};
 }

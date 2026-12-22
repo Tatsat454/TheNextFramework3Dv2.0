@@ -12,7 +12,7 @@ function part(geometry, material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   return mesh;
 }
 
-export function createHumanExplorer() {
+export function createHumanExplorer({ walkSpeed = 7.6, sprintSpeed = 11.5, canStep } = {}) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -112,6 +112,7 @@ export function createHumanExplorer() {
     state.heading = heading;
     state.vy = 0;
     state.grounded = true;
+    state.jumpLatch = false;
     body.position.y = 0;
     root.position.copy(position);
     root.rotation.set(0, heading, 0);
@@ -121,7 +122,7 @@ export function createHumanExplorer() {
     const moveForward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
     const moveRight = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const isMoving = moveForward !== 0 || moveRight !== 0;
-    const maxSpeed = input.boost ? 11.5 : 7.6;
+    const maxSpeed = input.boost ? sprintSpeed : walkSpeed;
     const hall = bounds ?? { minX: -13.6, maxX: 13.6, minZ: -16.6, maxZ: 16.4 };
 
     if (isMoving) {
@@ -144,8 +145,9 @@ export function createHumanExplorer() {
     let nextX = position.x + velocity.x * dt;
     let nextZ = position.z + velocity.y * dt;
 
-    // Collide with indoor columns, walls, and statue pedestals
+    // Keep the same collision rules for the island, halls and smaller rooms.
     for (const c of colliders) {
+      if (position.y > c.height || position.y + 2 < c.minY) continue;
       const dx = nextX - c.x;
       const dz = nextZ - c.z;
       const minD = c.radius + RADIUS;
@@ -168,6 +170,20 @@ export function createHumanExplorer() {
       nextZ = THREE.MathUtils.clamp(nextZ, hall.minZ, hall.maxZ);
     }
 
+    if (canStep && !canStep(position,nextX,nextZ)) {
+      // Slide along steep slopes and shorelines instead of climbing cliffs.
+      if (canStep(position,nextX,position.z)) {
+        nextZ = position.z;
+        velocity.y = 0;
+      } else if (canStep(position,position.x,nextZ)) {
+        nextX = position.x;
+        velocity.x = 0;
+      } else {
+        nextX = position.x;
+        nextZ = position.z;
+        velocity.set(0,0);
+      }
+    }
     position.x = nextX;
     position.z = nextZ;
 

@@ -107,6 +107,30 @@ test("western falls descend through a level pool and both channels open into the
   }
 });
 
+test("the west road slopes up to a bank that contains both edges of the river",()=>{
+  const {x,z}=features.roads.falls.at(-1);
+  let previous=heightAt(x,z);
+  for(let i=1;i<=32;i++){
+    const h=heightAt(x-i*.25,z);
+    assert.ok(Math.abs(h-previous)<.25*.3,"steep step between the end of the road and the water");
+    previous=h;
+  }
+  // Compare the rendered edge, including its lift above the nominal
+  // water level, against the same ground used for walking and UFO flight.
+  const {group}=createIslandLife(terrain,[],[]);
+  let checked=0;
+  for(const run of group.children.filter(child=>child.name==="Spring run")){
+    const {position:p,uv}=run.geometry.attributes;
+    for(let i=0;i<p.count;i++){
+      if(p.getX(i)>=0 || uv.getY(i)<0 || Math.abs(uv.getX(i))<.999)continue;
+      const x=p.getX(i),z=p.getZ(i);
+      assert.ok(heightAt(x,z)>p.getY(i),`exposed water edge at ${x}, ${z}`);
+      checked++;
+    }
+  }
+  assert.ok(checked>=features.westRuns[0].length*2);
+});
+
 test("river surfaces never fold back across the inside of a bend",()=>{
   const {group}=createIslandLife(terrain,[],[]);
   const runs=group.children.filter(mesh=>mesh.name==="Spring run");

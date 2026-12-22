@@ -4,9 +4,9 @@ export const STORM_GATE = {x:-204, y:45, z:8};
 export const AREAS = [
   { id:"stones", name:"Celestial Post Office", tagline:"Meet Sam and send a postcard to Tatsat.",
     x:0, z:0, height:10, radius:17, color:"#ff7a32", approach:[0,1] },
-  { id:"isle", name:"Temple of Tribulations", tagline:"Press E or click the prompt box to enter the Research Sanctuary",
+  { id:"isle", name:"Temple of Tribulations", tagline:"Approach the doors to enter the Research Sanctuary",
     x:-107, z:-124, height:36, radius:35, color:"#e8ad3a", approach:[1,0] },
-  { id:"market", name:"Market Row", tagline:"Tokyo after dark · Press E to enter the arcade",
+  { id:"market", name:"Market Row", tagline:"Tokyo after dark · Approach the doors to enter the arcade",
     x:-109, z:171, height:3.4, radius:26, color:"#ff6b9d", approach:[0,-1] },
   { id:"garden", name:"Lotus Garden", tagline:"Slow down. The fountain can wait.",
     x:202, z:59, height:.55, radius:23, color:"#e86adf", approach:[-1,0] }
@@ -59,7 +59,8 @@ export const ROADS = {
   square:[[0,52,10],[0,34,10],[0,15,10]],
   pass:[[0,34,10],[-25,34,10],[-48,28,11],[-71,5,15],[-66,-25,19],
     [-37,-43,23],[-24,-71,28],[-29,-105,32],[-50,-124,35],[-64,-124,36],[-74,-124,36]],
-  falls:[[-71,5,15],[-94,-5,16],[-118,-1,17],[-152,-17,19],[-173,-33,20],[-193,-35,20]],
+  // Climb gradually to the near bank above the first waterfall.
+  falls:[[-71,5,15],[-94,-5,16],[-118,-1,17],[-152,-17,19],[-173,-33,20.6],[-193,-35,22.85]],
   coast:[[0,52,10],[-16,78,9],[-48,96,7],[-81,102,5.3],[-103,114,4],[-109,129,3.4],[-109,147,3.4]],
   harbour:[[-109,129,3.4],[-132,137,3.4],[-142,159,3],[-167,175,2.5],[-183,174,1.7],[-197,166,1.15]],
   east:[[0,52,10],[21,55,10],[39,54,9.7],[54,54,9.4]],

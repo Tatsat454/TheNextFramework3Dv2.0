@@ -1,3 +1,5 @@
+import { postalDoors } from "./doors.js";
+import { doorMotion } from "../doors.js";
 import * as T from "three";
 import { assembly, halo, radialLight, TAU } from "../observatory/surfaces.js";
 import { group, kit, paint, gold, navy, cream, wood, print, textSign, insignia, v } from "./art.js";
@@ -121,14 +123,7 @@ function bay(scene,mat,index,rng){
       a.box(i*.796,6.08+h*.5,.153,.14,h+.033,.691,"#9e3535");
     }
   } else if(index===4){
-    const doors=kit(mat);
-    doors.round(0,2.7,.129,5.71,5.65,.667,.336,navy);
-    for(const s of [-1,1]){
-      doors.round(s*1.179,2.55,.425,2.28,4.86,.36,.156,wood);
-      doors.box(s*1.184,3.52,.618,1.772,2.22,.045,"#ffcf7b",2);
-      doors.oval(s*.28,2.04,.704,.124,.124,.149,gold,1);
-    }
-    doors.finish(wall,"Island door");
+    wall.userData.exitDoor=postalDoors(wall,mat,true);
     textSign(wall,"Return to island",0,5.23,.662,4.66,.56);
   } else {
     for(const s of [-1,1]){
@@ -218,7 +213,7 @@ export function hall(){
   let door;
   for(let i=0;i<8;i++) {
     const wall=bay(scene,mat,i,rng);
-    if(i===4) door=wall.getObjectByName("Island door");
+    if(i===4) door=wall.userData.exitDoor;
   }
   const dome=kit(mat);
   dome.ring(10,9.4,.119);
@@ -246,10 +241,12 @@ export function hall(){
   const sam=createSam(scene,mat);
   const couriers=Array.from({length:9},(_,i)=>courier(scene,mat,i));
   const targets=boxes.map(b=>b.solid);
-  targets.push(sam.root,door);
+  targets.push(sam.root,door.frame);
+  const animateExit=doorMotion(door.move,.52);
   return {
     scene, sam, targets,
     update(t,dt,p,focused,reduced){
+      animateExit(p.z>5.8 && Math.abs(p.x)<2.7,dt,reduced);
       sam.update(t,dt,p,reduced);
       for(const move of couriers) move(t);
       boxes.forEach(({hover},i)=>{hover.material.opacity=i===focused?.74:0;});

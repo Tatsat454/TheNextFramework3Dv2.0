@@ -4,7 +4,7 @@ import { stations, walk } from "../socials.js";
 import { hall } from "./hall.js";
 import { postUI } from "./cards.js";
 
-export function postOffice({clearKeys,follow}){
+export function postOffice({clearKeys,follow,onExit}){
   const camera=new T.PerspectiveCamera(54,1,.04,90);
   const ray=new T.Raycaster(), pointer=new T.Vector2(), keys=new Set();
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
@@ -55,6 +55,7 @@ export function postOffice({clearKeys,follow}){
     reset();
     clearKeys();
     document.body.classList.remove("posting");
+    onExit?.();
   }
   function choose(i){
     if(i<0) return;

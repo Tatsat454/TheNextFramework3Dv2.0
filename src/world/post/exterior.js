@@ -1,3 +1,4 @@
+import { postalDoors } from "./doors.js";
 import * as T from "three";
 import { gold, cream, navy, paint, kit, textSign } from "./art.js";
 import { halo, TAU } from "../observatory/surfaces.js";
@@ -8,7 +9,7 @@ export function createPostExterior(area,heightAt,colliders) {
   group.rotation.y=Math.atan2(-x,-z);
   group.position.set(area.x+3*x,area.y+.14,area.z+3*z);
   colliders.push({x:group.position.x,z:group.position.z,radius:6.25});
-  const a=kit(paint());
+  const mat=paint(), a=kit(mat);
   a.drum(.16,6.62,.45,navy,0);
   a.drum(2.78,6,5.2,"#fbc385",0,6,32);
   for(const y of [.46,.76,5.23,5.58]) a.drum(y,6.23,.2,gold);
@@ -27,11 +28,8 @@ export function createPostExterior(area,heightAt,colliders) {
   }
   a.drum(9.22,.73,.3,gold);
   a.star(0,10.23,0,1.36,"#ffdd73");
-  a.round(0,2.5,5.81,4.22,5.08,1.15,.49,navy);
+  const doors=postalDoors(group,mat);
   for(const s of [-1,1]){
-    a.round(s*.887,2.18,6.42,1.69,4.03,.233,.1,"#b73e39");
-    a.box(s*.872,2.87,6.556,1.31,1.88,.109,"#ffd78c",2);
-    a.oval(s*.24,1.57,6.64,.129,.129,.134,gold,1);
     a.oval(s*2.54,3,5.91,.33,.55,.33,"#ffda8a",2);
     halo(group,s*2.54,3,6.22,3.7,"#ffb34c",.85);
   }
@@ -41,5 +39,5 @@ export function createPostExterior(area,heightAt,colliders) {
   a.envelope(0,6.98,5.97,2.08);
   for(const s of [-1,1]) for(let i=0;i<3;i++) a.oval(s*(1.47-i*.099),7.44-i*.341,5.95,.84-i*.15,.18,.23,cream,0,s*.32);
   a.finish(group,"Celestial Post Office").castShadow=true;
-  return {group};
+  return {group,moveDoor:doors.move};
 }

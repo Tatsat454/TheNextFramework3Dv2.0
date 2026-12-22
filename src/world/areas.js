@@ -1,3 +1,4 @@
+import { createEntrance } from "./doors.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -170,6 +171,7 @@ function createIsleDecor(area, heightAt, colliders, _particles, assets) {
 
   return {
     group,
+    moveDoor: temple.moveDoor,
     dungeonGroup: temple.dungeonGroup,
     surface: temple.surface,
     isInsideDungeon: () => temple.isInsideDungeon(),
@@ -499,6 +501,7 @@ function createMarketDecor(area, heightAt, colliders, _particles, assets) {
 
   return {
     group,
+    moveDoor: arcade.moveDoor,
     dungeonGroup: arcade.dungeonGroup,
     isInsideDungeon: () => arcade.isInsideDungeon(),
     updateDungeonPlayer: (dt, input, cameraHeading) => arcade.updateDungeonPlayer(dt, input, cameraHeading),
@@ -804,6 +807,8 @@ export async function createAreas({ terrain, colliders, particles, camera }) {
     market: createMarketDecor,
     garden: createGardenDecor,
   };
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let crossedDoor = null;
   const built = features.areas.map((area) => {
     if (area.id !== "garden") group.add(createPad(area));
     const beacon = createBeacon(area);
@@ -814,7 +819,8 @@ export async function createAreas({ terrain, colliders, particles, camera }) {
       if (decor.dungeonGroup) dungeonGroup.add(decor.dungeonGroup);
       if (decor.surface) surfaces.push(decor.surface);
     }
-    return { area, beacon, decor };
+    const entrance = decor?.moveDoor && createEntrance(area, decor.moveDoor);
+    return { area, beacon, decor, entrance };
   });
 
   if (features.bridge) {
@@ -886,9 +892,12 @@ export async function createAreas({ terrain, colliders, particles, camera }) {
       }
       return null;
     },
+    get crossedDoor() { return crossedDoor; },
     update(dt, time, carPosition) {
+      crossedDoor = null;
       let current = null;
-      for (const { area, beacon, decor } of built) {
+      for (const { area, beacon, decor, entrance } of built) {
+        if (entrance?.(carPosition, dt, reduced.matches)) crossedDoor = area;
         const distance = Math.hypot(carPosition.x - area.x, carPosition.z - area.z);
         const heightGap = Math.abs((carPosition.y ?? area.y) - area.y);
         const inside = distance < area.radius + 2 && heightGap < 7;

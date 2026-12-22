@@ -1240,3 +1240,17 @@ kbd {
   .observatory #toast { top: 68px; width: min(420px, calc(100vw - 230px)); padding: 10px 14px; }
   .observatory .toast-tagline { font-size: 12px; }
 }
+#hud.on-foot .speed, #ride-kart[hidden] {display:none}
+#ride-kart {
+  display:flex;gap:9px;align-items:center;bottom:20px;left:20px;
+  background:#172543ed;border:1px solid #ffe2ac66;color:#fff2d3;
+  pointer-events:auto;cursor:pointer;font:800 15px Nunito,sans-serif;
+  min-height:44px;
+}
+#ride-kart:hover {background:#263b61}
+#ride-kart kbd {font:800 14px Nunito,sans-serif;color:#182a42;background:#ffe6a1;border-radius:6px;padding:2px 7px}
+@media (any-pointer:coarse) {
+  #ride-kart {bottom:auto;top:76px}
+  #ride-kart kbd {display:none}
+  #hud.on-foot .minimap {width:104px;height:104px}
+}

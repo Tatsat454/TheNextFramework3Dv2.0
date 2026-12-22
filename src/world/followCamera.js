@@ -2,11 +2,13 @@ import * as THREE from "three";
 import { damp } from "./noise.js";
 
 export function createFollowCamera(camera, domElement) {
+  const rideFov = camera.fov;
   const focus = new THREE.Vector3();
   const smoothedFocus = new THREE.Vector3();
   const lookAhead = new THREE.Vector3();
   const offset = new THREE.Vector3();
   const shakeOffset = new THREE.Vector3();
+  let doorway = null;
   const state = {
     theta: 0.62,
     phi: 1.25,
@@ -83,6 +85,13 @@ export function createFollowCamera(camera, domElement) {
       state.flyLook = on;
     },
     releaseLook,
+    setDoorway(pose) {
+      doorway = pose.clearance ? pose : null;
+      if (!doorway) return;
+      state.intro = 0;
+      state.chase = false;
+      state.phi = state.targetPhi = 1.25;
+    },
     alignTo(heading) {
       const theta = heading + Math.PI;
       state.targetTheta = theta;
@@ -109,7 +118,7 @@ export function createFollowCamera(camera, domElement) {
       state.chaseTheta += delta;
     },
     lookHeading() {
-      if (state.inShot || state.flyLook) return state.theta - Math.PI;
+      if (state.inShot || state.flyLook || state.walking) return state.theta - Math.PI;
       return Math.atan2(smoothedFocus.x - camera.position.x, smoothedFocus.z - camera.position.z);
     },
     shake(amount) {
@@ -121,15 +130,27 @@ export function createFollowCamera(camera, domElement) {
     snap(target, height = 0) {
       focus.copy(target);
       focus.y += height;
-      smoothedFocus.copy(target);
+      smoothedFocus.copy(focus);
       offset.setFromSphericalCoords(state.radius, state.phi, state.theta);
       camera.position.copy(smoothedFocus).add(offset);
     },
     update(dt, target, heading, velocity, options = {}) {
+      // Preserve the horizontal view in the side panel. Interior cameras
+      // own their lenses, and boarding restores the original driving lens.
+      if(!options.indoor && (options.walking || state.walking)) {
+        const walkFov=THREE.MathUtils.radToDeg(2*Math.atan(.66/camera.aspect));
+        const fov=options.walking ? THREE.MathUtils.clamp(walkFov,rideFov,80) : rideFov;
+        if(camera.fov!==fov){
+          camera.fov=fov;
+          camera.updateProjectionMatrix();
+        }
+      }
+      state.walking=!!options.walking;
       lookAhead.set(velocity.x * (options.indoor ? 0.12 : 0.32), 0, velocity.y * (options.indoor ? 0.12 : 0.32));
+      if(options.walking) lookAhead.multiplyScalar(.27);
       lookAhead.clampLength(0, options.soar ? 2 : options.indoor ? 1.8 : 7);
       focus.copy(target).add(lookAhead);
-      focus.y += options.temple ? 2.55 : options.arcade ? 2.45 : options.indoor ? 1.55 : options.soar ? 0.4 : 1.2;
+      focus.y += options.temple ? 2.55 : options.arcade ? 2.45 : options.indoor ? 1.55 : options.soar ? 0.4 : options.walking ? 1.55 : 1.2;
       smoothedFocus.x = damp(smoothedFocus.x, focus.x, options.soar ? 13 : options.indoor ? 10 : 5, dt);
       smoothedFocus.y = damp(smoothedFocus.y, focus.y, options.soar ? 11 : options.indoor ? 8 : 3, dt);
       smoothedFocus.z = damp(smoothedFocus.z, focus.z, options.soar ? 13 : options.indoor ? 10 : 5, dt);
@@ -158,6 +179,16 @@ export function createFollowCamera(camera, domElement) {
           radius = 6.7 + (wheelT-.103)*3.3 + walkOut*.32;
           phi = THREE.MathUtils.clamp(phi+.36,.79,1.71);
         }
+      } else if(options.walking) {
+        state.theta=damp(state.theta,state.targetTheta,12,dt);
+        state.phi=damp(state.phi,state.targetPhi,10,dt);
+        // Frame the whole wordmark on arrival, then settle behind the walker.
+        const portrait=THREE.MathUtils.clamp(20/camera.aspect-26,0,13);
+        const distance=THREE.MathUtils.clamp(state.targetRadius*.37,5.4,16)+(options.arrival??0)*(6.5+portrait);
+        state.radius=damp(state.radius,distance+Math.min(.85,velocity.length()*.08),6,dt);
+        theta=state.theta;
+        phi=state.phi;
+        radius=state.radius;
       } else if (options.soar) {
         // Keep the horizon level while the saucer banks independently.
         state.theta = damp(state.theta, state.targetTheta, 15, dt);
@@ -194,6 +225,20 @@ export function createFollowCamera(camera, domElement) {
 
       state.viewTheta = theta;
       offset.setFromSphericalCoords(radius, phi, theta);
+      // When facing away from an exit, a normal chase orbit would start
+      // inside the building. Stop short of its front and ease out as we leave.
+      if (doorway && !options.indoor) {
+        const dx = smoothedFocus.x - doorway.x, dz = smoothedFocus.z - doorway.z;
+        const nx = Math.sin(doorway.heading), nz = Math.cos(doorway.heading);
+        const space = doorway.clearance + dx * nx + dz * nz;
+        const behind = -(offset.x * nx + offset.z * nz);
+        if (space > state.targetRadius || Math.abs(dx * nz - dz * nx) > 10 || space < 0) {
+          doorway = null;
+        } else if (behind > space) {
+          offset.multiplyScalar(space / behind);
+          state.radius = offset.length();
+        }
+      }
       camera.position.copy(smoothedFocus).add(offset);
       if (!options.indoor && options.groundHeight) {
         const floor = options.groundHeight(camera.position.x,camera.position.z);

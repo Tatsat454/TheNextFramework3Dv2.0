@@ -77,7 +77,12 @@ export function createTerrain() {
         const recess=smoothstep(1,4,drop)*(1-smoothstep(3.5,6,channels.gap[index]));
         h=carveWater(h,channels.gap[index],channels.level[index]-recess*1.8);
       }
-      if(distance<17) h=lerp(h,road.level[index],1-smoothstep(4.85,17,distance));
+      if(distance<17) {
+        // A road's wide shoulder can cut through the lip of an elevated
+        // river. Keep the channel intact and blend back to the roadbed.
+        const shoulder=(1-smoothstep(4.85,17,distance))*smoothstep(4.5,10.5,channels.gap[index]);
+        h=lerp(h,road.level[index],shoulder);
+      }
       for(const zone of zones){
         const d2=(x-zone.x)**2+(z-zone.z)**2;
         if(d2<(zone.radius+zone.fade)**2){

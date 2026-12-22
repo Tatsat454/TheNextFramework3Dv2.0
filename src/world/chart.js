@@ -3,7 +3,7 @@ import {shared} from "./shading.js";
 import "./chart.css";
 
 // A second camera looks at the actual island. No second copy of terrain or models.
-export function createChart({features,props,areas,grass,sky,scene,renderer,vehicle,clearKeys,follow,canOpen,jump}){
+export function createChart({features,props,areas,grass,sky,scene,renderer,player,clearKeys,follow,canOpen,jump}){
   const map=new T.OrthographicCamera(-350,350,350,-350,1,1900);
   const root=document.createElement("section");
   root.setAttribute("aria-label","Island map");
@@ -91,7 +91,8 @@ export function createChart({features,props,areas,grass,sky,scene,renderer,vehic
       const a=features.areas[i];position(l,a.x,a.y+9,a.z);
     });
     captions.forEach((node,i)=>position(node,regions[i][0],0,regions[i][1]));
-    position(dot,vehicle.position.x,vehicle.position.y,vehicle.position.z);
+    const {x,y,z}=player.actor.position;
+    position(dot,x,y,z);
   }
   function draw(){
     // While the atlas is open the vehicle stays still. Reproject only on resize.

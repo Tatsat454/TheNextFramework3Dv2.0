@@ -911,6 +911,17 @@ export async function createVehicle({ spawn, heading = 0, groundHeight, terrain,
       return applyRide();
     },
     update,
+    park(x, z, h) {
+      respawn(x,z,h);
+      safe.x=x;
+      safe.z=z;
+      safe.heading=h;
+      position.y=groundHeight(x,z);
+      state.pitch=state.roll=state.bodyOffset=state.bodyVelocity=0;
+      state.bodyPitch=state.bodyRoll=state.steer=0;
+      state.impact=0;
+      syncVisuals(0,{});
+    },
     teleport(x, z, h) {
       respawn(x, z, h);
       safe.x = x;

@@ -1,3 +1,6 @@
+import { createOnFoot } from "./world/onFoot.js";
+import { exitPose } from "./world/doors.js";
+import { createVisits } from "./world/village/visits.js";
 import "./style.css";
 import { createChart } from "./world/chart.js";
 import { createWetlandPalms } from "./world/wetlandPalms.js";
@@ -103,7 +106,8 @@ const areas = await createAreas({ terrain, colliders, particles, camera });
 islandRoot.add(areas.group);
 scene.add(areas.dungeonGroup);
 
-const vegetation = createVegetation({ terrain, random, colliders, avoid });
+const exits = life.homes.map(home => home.at(home.threshold + 7));
+const vegetation = createVegetation({ terrain, random, colliders, avoid, exits });
 islandRoot.add(vegetation.group);
 islandRoot.add(createWetlandPalms(terrain,colliders));
 islandRoot.add(createWesternFalls(terrain,colliders));
@@ -131,12 +135,20 @@ const vehicle = await createVehicle({
 });
 islandRoot.add(vehicle.group);
 
+const spawnPoint = { x: features.spawn.x, z: features.spawn.z + 5, heading: Math.PI };
+const foot = createOnFoot({vehicle,terrain,groundHeight,colliders,spawn:spawnPoint});
+islandRoot.add(foot.group);
 const follow = createFollowCamera(camera, canvas);
-follow.alignTo(vehicle.heading);
-follow.snap(vehicle.position);
+function alignOutside() {
+  const target=foot.actor;
+  follow.setFlyLook(vehicle.ride.id==="ufo");
+  follow.alignTo(target.heading);
+  follow.snap(target.position,foot.walking?1.5:1.2);
+}
+alignOutside();
 const cycles = createCycles(sky);
 
-shared.uRevealCenter.value.set(vehicle.position.x, vehicle.position.z);
+shared.uRevealCenter.value.set(foot.actor.position.x, foot.actor.position.z);
 
 const keys = {
   forward: false,
@@ -179,6 +191,7 @@ const clearKeys = () => {
 const cycleRideFromUi = () => {
   if (!started || areas.isInsideDungeon() || storm.active) return;
   clearKeys();
+  foot.boardForFlight();
   rideToast = vehicle.cycleRide();
   if (rideToast.id === "ufo") {
     follow.state.intro = 0;
@@ -193,8 +206,21 @@ const cycleRideFromUi = () => {
   if (mobile.enabled && vehicle.ride.id === "ufo") mobile.hide();
 };
 
+const rideButton=document.querySelector("#ride-kart");
+function switchKart(){
+  if(!started || areas.isInsideDungeon() || activeHuman || storm.active || visits.active || office.active || chart.active) return;
+  if(!foot.toggle())return;
+  clearKeys();
+  setMenuOpen(false);
+  follow.state.intro=0;
+  follow.state.chase=false;
+  alignOutside();
+}
+rideButton.addEventListener("click",switchKart);
+
 const tryInteract = () => {
   if (!started) return false;
+  if (visits.nearby) { visits.visitNeighbor(); return true; }
   if (atOffice()) { enterPost(); return true; }
   if (areas.openPrompt()) return true;
   return !!areas.talk();
@@ -313,11 +339,29 @@ function updateAtlas(temple, hasProject) {
 }
 
 const music = createMusicEngine();
-const office = postOffice({clearKeys,follow});
+function parkOutside(pose,bringKart=false) {
+  if(foot.walking) foot.walkFrom(pose,bringKart);
+  else vehicle.teleport(pose.x,pose.z,pose.heading);
+  follow.setDoorway(pose);
+  alignOutside();
+}
+const visits = createVisits({
+  homes:life.homes, clearKeys, follow, leave:parkOutside,
+  arrive:()=>{
+    setMenuOpen(false);
+    mobile.hide();
+    toastTimer=0;
+    hud.toast.classList.remove("is-visible");
+  }
+});
+const office = postOffice({clearKeys,follow, onExit: () => {
+  // Park back on the approach so a moving vehicle cannot coast into the office again.
+  parkOutside(exitPose(postArea,postArea.radius-3));
+}});
 const postArea = areas.areas.find(a => a.id==="stones");
 const atOffice = () => started && !areas.isInsideDungeon() && !storm.active &&
-  Math.hypot(vehicle.position.x-postArea.x,vehicle.position.z-postArea.z)<postArea.radius+1 &&
-  Math.abs(vehicle.position.y-postArea.y)<7;
+  Math.hypot(foot.actor.position.x-postArea.x,foot.actor.position.z-postArea.z)<postArea.radius+1 &&
+  Math.abs(foot.actor.position.y-postArea.y)<7;
 function enterPost(){
   setMenuOpen(false);
   mobile.hide();
@@ -333,24 +377,21 @@ const flightInput = createFlightInput(canvas,
   () => setMenuOpen(true));
 const minimap = createMinimap({ canvas: document.querySelector("#minimap"), terrain, areas: areas.areas });
 const chart=createChart({
-  features,props,areas,grass,sky,scene,renderer,vehicle,clearKeys,follow,
-  canOpen:()=>started && !areas.isInsideDungeon() && !office.active && !storm.active && !hud.menu.classList.contains("is-open"),
+  features,props,areas,grass,sky,scene,renderer,player:foot,clearKeys,follow,
+  canOpen:()=>started && !areas.isInsideDungeon() && !office.active && !visits.active && !storm.active && !hud.menu.classList.contains("is-open"),
   jump:i=>travel(i)
 });
 let currentArea = null;
 let toastTimer = 0;
 let rideToast = null;
 
-const spawnPoint = { x: features.spawn.x, z: features.spawn.z + 5, heading: Math.PI };
-const travel = (index) => {
-  areas.exitHall?.();
-  const area = areas.areas[index];
-  const target = area
+const destination = area => area
     ? { x: area.x - area.direction.x * (area.radius - 3), z: area.z - area.direction.z * (area.radius - 3), heading: Math.atan2(area.direction.x, area.direction.z) }
     : spawnPoint;
-  vehicle.teleport(target.x, target.z, target.heading);
-  follow.alignTo(target.heading);
-  follow.snap(vehicle.position);
+const travel = (index) => {
+  if(areas.isInsideDungeon() || activeHuman) return;
+  clearKeys();
+  parkOutside(destination(areas.areas[index]),true);
   follow.shake(0.4);
 };
 
@@ -388,17 +429,26 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
   if (event.code === "KeyR") {
-    // Kart only: respawn.
+    if(foot.walking && !areas.isInsideDungeon()){
+      foot.returnToKart();
+      alignOutside();
+      event.preventDefault();
+      return;
+    }
     if (!isUfoRide() && !areas.isInsideDungeon()) {
       input.reset = true;
       event.preventDefault();
     }
   }
+  if (event.code === "KeyF" && !isUfoRide()) {
+    event.preventDefault();
+    switchKart();
+  }
   if (event.code === "KeyF" && isUfoRide()) {
     event.preventDefault();
     keys.action = true;
   }
-  if (event.code === "KeyC" && !isUfoRide()) follow.toggleChase();
+  if (event.code === "KeyC" && !foot.walking && !isUfoRide()) follow.toggleChase();
   if (event.code === "KeyT") cycles.skip();
   if (event.code === "KeyE") {
     tryInteract();
@@ -566,7 +616,8 @@ hud.toast.addEventListener("click", () => {
   if (url) window.open(url, "_blank", "noopener,noreferrer");
 });
 hud.dialogue.addEventListener("click", () => {
-  if (atOffice()) enterPost();
+  if (visits.nearby) visits.visitNeighbor();
+  else if (atOffice()) enterPost();
   else areas.talk();
 });
 const setExitChipVisible = (visible) => {
@@ -664,12 +715,9 @@ const applyWorldSwitch = (transition) => {
     camera.fov = 40;
     camera.updateProjectionMatrix();
     setExitChipVisible(false);
-    if (transition.returnPose) {
-      vehicle.teleport(transition.returnPose.x, transition.returnPose.z, transition.returnPose.heading);
-    }
     follow.exitIndoor();
-    follow.snap(vehicle.position);
-    follow.alignTo(vehicle.heading);
+    if (transition.returnPose) parkOutside(transition.returnPose);
+    else alignOutside();
     follow.shake(0.3);
   }
 };
@@ -697,6 +745,11 @@ function tick(now) {
   if (chart.active) {
     life.update(elapsed);
     chart.draw();
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (visits.active) {
+    visits.render(dt,renderer);
     requestAnimationFrame(tick);
     return;
   }
@@ -728,6 +781,17 @@ function tick(now) {
       follow.setFlyLook(false);
       areas.updateDungeonPlayer(dt, input, follow.lookHeading());
       input.reset = false;
+    } else if(foot.walking) {
+      if(mobile.enabled){
+        mobile.show();
+        mobile.applyTo(input);
+        if(input.steerAxis>.15) input.right=true;
+        if(input.steerAxis<-.15) input.left=true;
+      }
+      const steps=dt>1/50?2:1;
+      for(let i=0;i<steps;i++)foot.update(dt/steps,input,follow.lookHeading());
+      letters.collide(foot.actor.position,foot.actor.velocity,.55);
+      input.reset=false;
     } else {
       const flying = vehicle.ride.id === "ufo";
       if (flying) {
@@ -758,15 +822,33 @@ function tick(now) {
     life.update(elapsed);
     props.update(dt, elapsed, shared.uNight.value);
   }
-  const area = areas.update(dt, elapsed, vehicle.position);
+  const area = areas.update(dt, elapsed, foot.actor.position);
+  const canEnter = started && !inDungeon && !activeHuman && !hud.menu.classList.contains("is-open");
+  visits.approach(foot.actor.position,dt,canEnter);
+  if (visits.active) {
+    visits.render(dt,renderer);
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (canEnter && areas.crossedDoor) {
+    clearKeys();
+    if (areas.crossedDoor === postArea) enterPost();
+    else areas.openPrompt();
+  }
   const transition = started ? areas.takeTeleport?.() : null;
   if (transition) {
     runDungeonTransition(transition);
   }
   const opened = started ? areas.takeOpened() : null;
   const prompt = started ? areas.socialState() : null;
-  const talk = atOffice() ? {name:postArea.name, prompt:true, hint:mobile.enabled?"Tap to enter":"E  ·  Enter post office"} : started ? areas.talkState() : null;
-  hud.dialogue.classList.toggle("post-door", atOffice());
+  let talk = started ? areas.talkState() : null;
+  if (visits.nearby) {
+    talk = { name:visits.nearby.place, prompt:true,
+      hint:"Visit "+visits.nearby.name+"  ·  "+(mobile.enabled?"Approach or tap":"Approach or press E") };
+  } else if (atOffice()) {
+    talk = {name:postArea.name, prompt:true, hint:mobile.enabled?"Approach the doors or tap":"Approach the doors or press E"};
+  }
+  hud.dialogue.classList.toggle("post-door", !!visits.nearby || atOffice());
   if (talk) {
     hud.dialogueName.textContent = talk.name;
     hud.dialogueLine.textContent = talk.prompt ? "" : talk.line;
@@ -850,9 +932,18 @@ function tick(now) {
     if (t >= 1) revealTime = -1;
   }
 
-  const activeTarget = inDungeon && activeHuman ? activeHuman : vehicle;
+  const activeTarget = inDungeon && activeHuman ? activeHuman : foot.actor;
+  const onFoot=foot.walking && !inDungeon;
+  rideButton.hidden=!canEnter || isUfoRide() || (onFoot && !foot.nearKart()) || office.active;
+  const rideLabel=onFoot?"Drive kart":"Step out";
+  if(rideButton.lastElementChild.textContent!==rideLabel) rideButton.lastElementChild.textContent=rideLabel;
+  hud.hud.classList.toggle("on-foot",onFoot);
   follow.update(dt, activeTarget.position, activeTarget.heading, activeTarget.velocity, {
     soar: !inDungeon && vehicle.ride?.id === "ufo",
+    walking:onFoot,
+    arrival:onFoot ? 1-THREE.MathUtils.smoothstep(
+      Math.hypot(activeTarget.position.x-spawnPoint.x,activeTarget.position.z-spawnPoint.z),2,13
+    ) : 0,
     groundHeight: cameraFloor,
     indoor: inDungeon,
     temple: !!activeTemple,
@@ -877,7 +968,7 @@ function tick(now) {
     timeLabel = label;
     hud.time.textContent = label;
   }
-  const speedVal = inDungeon && activeHuman ? activeHuman.speed : vehicle.speed;
+  const speedVal = activeTarget.speed;
   const speed = `${Math.round(speedVal * 3.6)}`;
   if (speed !== speedLabel) {
     speedLabel = speed;
@@ -885,7 +976,7 @@ function tick(now) {
   }
 
   if (!inDungeon && !isUfoRide()) {
-    minimap.draw(vehicle.position, vehicle.heading, 0, currentArea);
+    minimap.draw(foot.actor.position, foot.actor.heading, 0, currentArea);
   }
 
   hud.hud.classList.toggle("airborne", started && isUfoRide());
@@ -901,7 +992,14 @@ function tick(now) {
 
 // A shareable entrance to the hall. Default visits still start on the island.
 const arcadeEntry = document.documentElement.classList.contains("arcade-entry");
-if (document.documentElement.classList.contains("lumen-entry")) {
+const doorstep = visits.find(new URLSearchParams(location.search).get("visit"));
+if (doorstep) {
+  start({silent:true});
+  follow.state.intro=0;
+  shared.uRevealRadius.value=1200;
+  revealTime=-1;
+  parkOutside({...doorstep.at(doorstep.threshold+7.5),heading:doorstep.heading},true);
+} else if (document.documentElement.classList.contains("lumen-entry")) {
   start({silent:true});
   follow.state.intro=0;
   shared.uRevealRadius.value=1200;
@@ -921,7 +1019,14 @@ if (document.documentElement.classList.contains("lumen-entry")) {
   rideToast=null;
   const view=new URLSearchParams(location.search).get("godstorm");
   const falls=view==="falls";
-  if(view==="lake" || view==="north"){
+  if(view==="bank"){
+    // Look across the upper river from the end of the west road.
+    const end=features.roads.falls.at(-1);
+    vehicle.teleport(end.x-3,end.z,-Math.PI/2);
+    vehicle.position.y=end.y+3.2;
+    follow.state.phi=follow.state.targetPhi=1.18;
+    follow.state.radius=follow.state.targetRadius=21;
+  }else if(view==="lake" || view==="north"){
     const {x,y,z}=view==="north" ? features.northLake : features.lake;
     vehicle.teleport(x-7,z+10,Math.PI);
     vehicle.position.y=y+14;
@@ -933,7 +1038,7 @@ if (document.documentElement.classList.contains("lumen-entry")) {
     vehicle.position.y=falls?12:GATE.y;
     follow.state.phi=follow.state.targetPhi=falls?1.52:1.46;
   }
-  follow.alignTo(Math.PI);
+  follow.alignTo(vehicle.heading);
   follow.snap(vehicle.position);
   follow.update(0,vehicle.position,vehicle.heading,vehicle.velocity,{soar:true});
   shared.uRevealRadius.value=600;
@@ -941,12 +1046,12 @@ if (document.documentElement.classList.contains("lumen-entry")) {
 } else if (arcadeEntry || document.documentElement.classList.contains("temple-entry")) {
   start({silent:true});
   travel(areas.areas.findIndex(a => a.id === (arcadeEntry ? "market" : "isle")));
-  areas.update(0, 0, vehicle.position);
+  areas.update(0, 0, foot.actor.position);
   areas.openPrompt();
   const arrival = areas.takeTeleport();
   if (arrival) applyWorldSwitch(arrival);
 } else {
-  follow.update(0, vehicle.position, vehicle.heading, vehicle.velocity);
+  follow.update(0, foot.actor.position, foot.actor.heading, foot.actor.velocity,{walking:true});
 }
 renderer.compile(scene, camera);
 requestAnimationFrame((now) => {

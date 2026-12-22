@@ -1,3 +1,5 @@
+import { neonPassage } from "./arcade/graphics.js";
+import { arcadeDoors, exitPose } from "./doors.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createGlows } from "./props.js";
@@ -169,9 +171,17 @@ export function createMarketArcade(area, _heightAt, colliders, assets, onStateCh
   exteriorRoot.scale.setScalar(EXT_SCALE);
   exteriorGroup.add(exteriorRoot);
 
+  let moveDoor;
   if (assets?.exterior) {
     const extModel = assets.exterior.clone(true);
     styleModel(extModel);
+    const slide = arcadeDoors(extModel);
+    const passage = neonPassage(extModel);
+    moveDoor = amount => {
+      slide(amount);
+      passage.visible = amount > 0;
+      passage.material.color.setScalar(amount * amount);
+    };
     exteriorRoot.add(extModel);
   }
 
@@ -309,10 +319,9 @@ const human = createHumanExplorer();
     overlay.close();
     inDungeon = false;
     activeCamera = press = null;
-    const out = toExteriorWorld(0,0,13.5);
     onStateChange?.({
       inDungeon:false, dungeonGroup,
-      returnPose:{x:out.x,z:out.z,heading:Math.atan2(sinY,cosY)},
+      returnPose:exitPose(area,13.5*EXT_SCALE),
     });
   };
   const interact = () => {
@@ -382,13 +391,14 @@ const human = createHumanExplorer();
 
   const shot = {direct:true, position:new THREE.Vector3(), lookAt:new THREE.Vector3(), handoff:0};
   return {
+    moveDoor,
     group:exteriorGroup, dungeonGroup, human,
     isInsideDungeon:()=>inDungeon,
     exitHall, openPrompt:interact, talk:interact,
     takeOpened:()=>null, socialState:()=>null,
     talkState() {
       if (inDungeon || !nearExterior) return null;
-      return {name:"Market Row Arcade",line:"Tokyo after dark · Four playable cabinets",hint:"Click or press E to enter"};
+      return {name:"Market Row Arcade",line:"Tokyo after dark · Four playable cabinets",hint:"Approach the doors or press E"};
     },
     getCameraOverride() {
       if (!inDungeon || time>=REVEAL || reduceMotion.matches) return null;
