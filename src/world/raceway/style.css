@@ -1,0 +1,104 @@
+.race [hidden],.race[hidden]{display:none!important}
+.race{
+  --night:#0b1030;--red:#f0432c;--gold:#ffd27a;--moon:#fff3da;--spirit:#7fe9ff;--ink:#3a1c18;
+  position:fixed;inset:0;z-index:30;overflow:hidden;color:var(--moon);
+  font:800 15px Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;
+}
+.race h2,.race h3,.race-time b,.race-speed b,.race-call,.race-final,.race-standings b{font-family:"Dela Gothic One",Nunito,sans-serif;font-weight:400;font-variant-numeric:tabular-nums}
+.race button{font:900 15px Nunito,system-ui,sans-serif;color:inherit;cursor:pointer;border:0;background:none;padding:12px 18px;border-radius:4px}
+.race button:focus-visible,.race input:focus-visible{outline:3px solid var(--spirit);outline-offset:3px}
+.race .race-go{background:var(--red);color:#fff;font-size:18px;padding:16px 30px;box-shadow:inset 0 -4px #a82417}
+.race .race-go:hover{background:#ff5a41}
+
+.race-time{position:absolute;left:max(28px,env(safe-area-inset-left));top:max(22px,env(safe-area-inset-top));text-shadow:0 2px 10px #0b1030c0}
+.race-time b{display:block;font-size:clamp(34px,4.4vw,62px);line-height:1;min-width:5.4em}
+.race-time span{font-size:19px;margin-right:14px}
+.race-gap{color:#ff9d86}.race-gap.ahead{color:var(--spirit)}
+.race-map{position:absolute;left:max(26px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:clamp(96px,12vw,170px);overflow:visible}
+.race-map path{fill:none;stroke:#0b1030b0;stroke-width:40;stroke-linejoin:round}
+.race-map .edge{stroke:var(--moon);stroke-width:9;opacity:.85}
+.race-map circle{stroke:#0b1030;stroke-width:7}
+.race-speed{position:absolute;right:max(30px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));text-align:right;text-shadow:0 2px 10px #0b1030c0}
+.race-speed b{display:block;font-size:clamp(40px,5vw,72px);line-height:1}
+
+/* The boost gauge is a string of paper lanterns. */
+.race-charge{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);text-align:center}
+.race-charge div{display:flex;gap:8px;justify-content:center;border-top:2px solid #fff3da80;padding:0 10px}
+.race-charge i{width:20px;height:27px;margin-top:5px;border-radius:44%/38%;background:repeating-linear-gradient(#0000 0 4px,#0b103033 4px 5px),#0b1030a8;box-shadow:inset 0 0 0 1.5px #fff3da66;transition:background-color .12s,box-shadow .12s}
+.race-charge i.lit{background-color:#ff9a3d;box-shadow:inset 0 0 7px #fff0c0,0 0 15px #ff8d32c9}
+.race.charged .race-charge i.lit,.race.boosting .race-charge i.lit{background-color:var(--spirit);box-shadow:inset 0 0 7px #fff,0 0 17px #4fd4ffc9}
+.race-charge p{margin:8px 0 0;text-shadow:0 1px 6px #0b1030;transition:opacity .5s}
+.race.holding .race-charge p{opacity:0}
+
+.race-call{position:absolute;left:0;right:0;top:19%;margin:0;text-align:center;font-size:clamp(44px,9.5vw,142px);line-height:1;opacity:0;pointer-events:none;text-shadow:0 4px 0 #0b103066,0 0 34px #f0432c99}
+.race-call.show{opacity:1;animation:race-stamp .34s cubic-bezier(.2,1.5,.4,1)}
+.race-call[data-tone=split]{font-size:clamp(28px,4.4vw,60px);text-shadow:0 2px 12px #0b1030}
+@keyframes race-stamp{from{transform:scale(1.7);opacity:0}}
+
+.race-tools{position:absolute;right:max(18px,env(safe-area-inset-right));top:max(16px,env(safe-area-inset-top));display:flex;gap:4px;z-index:3}
+.race-tools button{padding:9px 14px;background:#0b1030a6}
+.race-tools button:hover{background:#0b1030}
+.race-next button:not(.race-go):hover,.race-pause button:not(.race-go):hover{background:#0b1030b5}
+.race-steer,.race-boost{display:none}
+.race:not([data-phase=race]):not([data-phase=count]) :is(.race-time,.race-map,.race-charge,.race-speed,.race-boost,.race-steer,[data-do=pause]){visibility:hidden}
+.race[data-phase=menu]::before,.race[data-phase=finish]::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#0b1030c9,#0b103030 58%,#0b10306b)}
+
+.race-start{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:space-between;gap:40px;padding:clamp(28px,5.5vw,84px)}
+.race-start h2{font-size:clamp(46px,8.6vw,136px);line-height:.98;margin:0 0 .22em -.03em;max-width:6.2em;text-shadow:0 5px 0 #a82417}
+.race-pitch{font-size:clamp(17px,1.5vw,22px);line-height:1.45;max-width:31em;margin:0 0 26px}
+.race-keys{display:flex;flex-wrap:wrap;gap:10px 24px;list-style:none;padding:0;margin:26px 0 0}
+.race kbd{font:900 14px Nunito,sans-serif;background:var(--moon);color:var(--night);border-radius:4px;padding:3px 9px;margin-right:9px;box-shadow:0 3px #b99f7c}
+
+/* Ema: the wooden wish plaques that hang at a shrine. */
+.race-ema{position:relative;flex:none;width:320px;padding:74px 30px 26px;color:var(--ink);filter:drop-shadow(0 16px 26px #05081c90);transform-origin:50% -60px}
+.race-ema::before{content:"";position:absolute;inset:0;z-index:-1;clip-path:polygon(0 52px,50% 0,100% 52px,100% 100%,0 100%);
+  background:repeating-linear-gradient(91deg,#0000 0 11px,#a8652b17 11px 12px,#0000 12px 29px,#a8652b1f 29px 31px),linear-gradient(#f3d3a0,#e7bb7c)}
+.race-ema::after{content:"";position:absolute;left:50%;top:-46px;width:30px;height:62px;transform:translateX(-50%);border:4px solid var(--red);border-radius:50%;z-index:-2}
+.race-ema h3{font-size:21px;margin:0 0 14px;text-align:center}
+.race-ema p{font-size:14px;line-height:1.4;margin:12px 0 0}
+.race-standings ol{margin:0;padding:0;list-style:none;counter-reset:r}
+.race-standings li{counter-increment:r;display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 8px;font-size:16px}
+.race-standings li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.race-standings li span::before{content:counter(r);display:inline-block;width:1.5em;opacity:.6}
+.race-standings li.mine{background:var(--red);color:#fff}
+.race-result{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:clamp(20px,4vw,60px);padding:70px 24px 24px;z-index:2;overflow:auto}
+.race-wish{width:372px;text-align:center;animation:race-swing 1.5s cubic-bezier(.3,.1,.3,1) both}
+@keyframes race-swing{0%{transform:translateY(-60vh) rotate(9deg)}38%{transform:none}52%{transform:rotate(-5deg)}70%{transform:rotate(2.6deg)}86%{transform:rotate(-1deg)}}
+.race-final{display:block;font-size:56px;line-height:1.1;color:#b82a17}
+.race-verdict{font-size:16px!important;margin:6px 0 16px!important}
+.race form label{display:block;text-align:left;font-size:14px}
+.race form input{display:block;width:100%;font:800 18px Nunito,sans-serif;color:var(--ink);background:#fff6e3;border:2px solid #a8652b;border-radius:4px;padding:10px 12px;margin:5px 0 10px}
+.race form button{width:100%;background:var(--ink);color:var(--moon)}
+.race form button:hover{background:#5a2c24}
+.race form button:disabled{opacity:.6;cursor:default}
+.race-next,.race-pause{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.race-next button:not(.race-go),.race-pause button:not(.race-go){background:#0b103080;box-shadow:inset 0 0 0 2px #fff3da66}
+.race-pause{position:absolute;inset:0;z-index:4;align-items:center;justify-content:center;background:#0b1030b8}
+.race-pause h2{font-size:54px;margin:0 0 14px}
+.race-pause button{min-width:240px}
+
+@media(pointer:coarse){
+  .race-steer{display:flex;position:absolute;inset:0}.race-steer i{flex:1}
+  .race .race-boost{display:block;position:absolute;right:max(24px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom));width:104px;height:104px;border-radius:50%;background:#f0432cd9;color:#fff;font-size:18px;box-shadow:inset 0 0 0 3px #ffd27a;touch-action:none}
+  .race.boosting .race-boost{background:#2ba9cf}
+  .race-speed{right:148px}
+}
+@media(max-width:900px){
+  .race-start{flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:0;overflow:auto}
+  .race-start .race-standings{display:none}
+  .race-result{flex-direction:column;justify-content:flex-start;padding-top:110px;gap:22px}.race-result .race-standings{margin-top:44px}
+  .race-ema{width:min(340px,88vw)}
+  .race-charge i{width:14px;height:20px}.race-charge div{gap:5px}
+}
+@media(max-width:600px){
+  .race-tools button{padding:9px 8px;font-size:13px}.race-time{top:62px}
+}
+@media(max-width:600px) and (min-height:561px){
+  .race-charge{bottom:152px}.race-speed{bottom:136px;right:24px}.race-speed b{font-size:34px}
+}
+@media(max-height:560px){
+  .race-start h2{font-size:min(52px,12vh)}.race-start .race-standings{display:none}.race-keys{margin-top:14px}.race-pitch{margin-bottom:14px}
+  .race-result{flex-direction:row;justify-content:center;align-items:flex-start;padding-top:66px}.race-ema{padding:58px 26px 18px}.race-result .race-standings{display:none}
+  .race-map{width:92px}
+}
+@media(prefers-reduced-motion:reduce){.race-wish,.race-call.show{animation:none}}

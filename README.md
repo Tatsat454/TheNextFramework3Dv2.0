@@ -42,6 +42,13 @@ Built with Three.js, Vite, a lot of AI help, and too many late nights.
   <sub><b>Night drive</b> · press T to skip the time of day &nbsp;|&nbsp; <b>Temple of Tribulations</b> · at dawn</sub>
 </p>
 
+<p align="center">
+  <img src="screenshots/race-torii.jpg" width="49%" alt="The kart racing into a tunnel of vermilion torii gates above the clouds" />
+  <img src="screenshots/race-gate.jpg" width="49%" alt="The vermilion race gate beside the Market Row arcade, with the course visible through it" />
+  <br />
+  <sub><b>Thousand Gates</b> · race the ribbon of light &nbsp;|&nbsp; <b>The race gate</b> · drive through it at Market Row</sub>
+</p>
+
 ---
 
 ## What's in the world
@@ -64,6 +71,7 @@ The island spans a 700 × 700 world. Open the live atlas with **M**, tap the min
 | `2` | **Temple of Tribulations** | Enter the Research Sanctuary. Walk the hall and open project statues. |
 | `3` | **Market Row** | Enter the retro arcade. Play cabinets, chase high scores. |
 | `4` | **Lotus Garden** | Scenic lagoon, bridge, and lanterns — pure vibes. |
+| `5` | **Thousand Gates** | Drive through the vermilion gate beside the arcade to race above the clouds. |
 | `0` | **Home** | Warp back to spawn. |
 
 ### Vehicles (`V` to cycle)
@@ -104,6 +112,32 @@ Press **3** on the island and **E** at the entrance, or append `?arcade` to the 
 Walk with **WASD**, drag to look around, and click or tap a cabinet. **E** plays the nearest game or opens the game list from the aisle. Use the arrow keys and Enter in the list. Space starts or retries a game. Touch controls appear on small screens. Esc closes the current game or list. Press Esc again to return to the island, or walk to the exit doors and press E.
 
 Personal bests are saved in the browser and appear on the rear wall, in the list and on each machine. The interior uses procedural Three.js geometry, live game previews and a low-resolution floor reflection. The island pavilion still uses the existing GLB.
+
+### Thousand Gates
+
+Press **5** on the island and drive through the gate, or append `?race` to the site URL to start there. The kart accelerates by itself. Stay on the ribbon of light to fill the lanterns, then hold **Space** to boost.
+
+- Steer with **A** and **D** or the arrow keys, and brake with **S**. On touch, hold the left or right side and use the Boost button. **R** restarts and **Esc** pauses.
+- The course runs through a torii tunnel, a loop around the moon, a run of light rings, a jump between two koi and a neon city.
+- **Sam** and **Pip** are simulated drivers on the same physics. Your best run on this device races you as a ghost.
+- **Copy challenge link** puts your run in the URL. Whoever opens it races your ghost, with no server involved.
+
+The course is data in `src/world/raceway/course.js` and the physics are in `sim.js`. Both run without Three.js in fixed 60 Hz steps, so a run is just its recorded inputs. Run `node --test tests/raceway.test.mjs` to check them. If you change the course or the physics, change `COURSE` too, because old runs will no longer replay to the same time.
+
+#### Leaderboard on Cloudflare Pages
+
+`functions/api/race.js` replays each submitted run on the server and saves the time it works out itself. A browser cannot send in a made-up time. It cannot tell a person from a program that plays well.
+
+1. Create a D1 database in the Cloudflare dashboard. The table is created on first use.
+2. In the Pages project, add a D1 binding named `RACE_DB` that points to it.
+3. Set a rate limit for POST requests to `/api/race`.
+4. Redeploy. A GET to `/api/race` should return `"ready":true`.
+
+Until then the race works and shows best times from the device. `npm run dev` keeps a local board in `node_modules/.race-board.sqlite`.
+
+#### Adding online races later
+
+`src/world/raceway/index.js` treats every opponent as an object with a name, a color and a `pose(tick)` function. `recorded()` builds one from a saved run. A live opponent would provide the same object from inputs received over a WebSocket, for example through a Durable Object. Online play is not built yet.
 
 ### Godstorm
 
@@ -170,7 +204,7 @@ Mail goes only to the portfolio address. The visitor’s email is the reply addr
 | `T` / Day chip | Skip day / night phase |
 | `E` / Click | Talk, enter halls, open links |
 | `Esc` | Close menu / leave hall / leave cabinet |
-| `1`–`4` / `0` | Travel to areas / home |
+| `1`–`5` / `0` | Travel to areas / home |
 
 ### Land (Kart)
 | Input | Action |

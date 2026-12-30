@@ -1,6 +1,9 @@
 // Lumen Isle. X runs east, Z runs south. Heights are measured from sea level.
 export const WORLD_SIZE = 700;
 export const STORM_GATE = {x:-204, y:45, z:8};
+// The race portal stands where the harbour road meets the Market Row plaza.
+// Its front faces the road in from the village.
+export const RACE_GATE = {id:"raceway", name:"Thousand Gates", x:-125.5, y:3.4, z:143, radius:5, color:"#f0432c", facing:2.36};
 export const AREAS = [
   { id:"stones", name:"Celestial Post Office", tagline:"Meet Sam and send a postcard to Tatsat.",
     x:0, z:0, height:10, radius:17, color:"#ff7a32", approach:[0,1] },
