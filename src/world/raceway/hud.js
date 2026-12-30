@@ -1,9 +1,8 @@
 import "./style.css";
 import { ROADS, SECTIONS, LAPS, LENGTH, main } from "./track.js";
-import { clock } from "./sim.js";
+import { clock, ordinal } from "./sim.js";
 import { asset } from "./air.js";
 
-export const ordinal=n=>n+(n%100>10&&n%100<14?"th":["th","st","nd","rd"][n%10]||"th");
 const path=(road,a,b)=>{let d="";for(let s=a;s<=b;s+=7){const i=Math.min(road.n-1,Math.round(s))%road.n;d+=(d?"L":"M")+road.px[i].toFixed(0)+" "+road.pz[i].toFixed(0);}const i=Math.min(road.n-1,Math.round(b))%road.n;return d+"L"+road.px[i].toFixed(0)+" "+road.pz[i].toFixed(0);};
 function mapMarkup(){
   const X=[...main.px],Z=[...main.pz],x0=Math.min(...X)-40,z0=Math.min(...Z)-40,box=[x0,z0,Math.max(...X)-x0+40,Math.max(...Z)-z0+40].map(Math.round).join(" ");
@@ -43,7 +42,7 @@ export function createHud(on){
       <button type="button" class="race-go" data-do="pause">Resume</button><button type="button" data-do="race">Restart <kbd>R</kbd></button><button type="button" data-do="leave">Back to the island</button></div>
     <div class="race-result" hidden>
       <div class="race-mine"><strong class="race-final"></strong><p class="race-clock"></p><p class="race-verdict"></p>
-        <form><label>Name for the board<input name="name" maxlength="14" autocomplete="nickname" required></label><button type="submit">Post time</button></form>
+        <form><label>Name on the public board<input name="name" maxlength="14" autocomplete="nickname" required></label><button type="submit">Post time</button></form>
         <p class="race-note" role="status"></p>
         <div class="race-next"><button type="button" class="race-go" data-do="race">Race again</button><button type="button" data-do="share">Copy challenge link</button><button type="button" data-do="leave">Back to the island</button></div></div>
       <div class="race-board race-order"><h3>Finishing order</h3><ol></ol></div>
@@ -68,9 +67,10 @@ export function createHud(on){
       put($(".race-pitch"),friend?`${friend.name} finished in ${clock(friend.time)} and wants you to beat it.`:best?`Your best is ${clock(best.time)}. The storm hasn't got any kinder.`:"Three laps on islands above the clouds. Every lap the storm gets worse, and by the last one the road is falling away.");
       $(".race-keys").replaceChildren(...(touch?TOUCH:KEYS).map(([k,t])=>{const li=document.createElement("li"),b=document.createElement("kbd");b.textContent=k;li.append(b,t);return li;}));
     },
-    standings(rows,{title,note="",mark=-1}){for(const p of [$(".race-start .race-board"),$(".race-fast")]){p.querySelector("h3").textContent=title;p.querySelector("p").textContent=note;list(p.querySelector("ol"),rows.slice(0,8).map((r,i)=>({name:r.name,value:clock(r.time),color:r.color,mine:i===mark})));}},
+    standings(rows,{title,note=""}){for(const p of [$(".race-start .race-board"),$(".race-fast")]){p.querySelector("h3").textContent=title;p.querySelector("p").textContent=note;list(p.querySelector("ol"),rows.map(r=>({...r,value:clock(r.time)})));}},
     order(rows){list($(".race-order ol"),rows);},
-    result({place,time,verdict,name,canPost}){put($(".race-final"),ordinal(place));put($(".race-clock"),clock(time));put($(".race-verdict"),verdict);el.form.hidden=!canPost;el.form.elements.name.value=name;el.form.querySelector("button").disabled=false;el.note.textContent="";},
+    result({place,time,verdict,name,canPost}){put($(".race-final"),ordinal(place));put($(".race-clock"),clock(time));put($(".race-verdict"),verdict);el.form.elements.name.value=name;el.note.textContent="";this.offer(canPost);},
+    offer(can){el.form.hidden=!can;el.form.querySelector("button").disabled=false;},
     note(text,done=false){el.note.textContent=text;if(done) el.form.hidden=true;el.form.querySelector("button").disabled=false;},
     busy(){el.form.querySelector("button").disabled=true;el.note.textContent="Checking your run…";},
     call(text,seconds=1,tone=""){el.call.textContent=text;el.call.dataset.tone=tone;el.call.classList.remove("show");void el.call.offsetWidth;el.call.classList.add("show");callTimer=seconds;},

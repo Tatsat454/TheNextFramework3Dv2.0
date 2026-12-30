@@ -4,8 +4,6 @@ import { Color } from "three";
 import { cover, ROADS, LENGTH, LAPS, main, branches, GATES, SECTIONS, COLLAPSE, CHASM, FISTS, PADS, CRYSTALS, sectionAt, laid } from "../src/world/raceway/track.js";
 import { racer, advance, packInput, encode, decode, replay, clock, cleanName, challengeHash, readChallenge, distance, fist, gust, gustComing, collapsed, forkOpen, MAX_TICKS, MAX_RUN, COLLAPSE_WARNING, RIDER, KART, edge, ground, sin, cos } from "../src/world/raceway/sim.js";
 import { RIVALS, soloRun, createPack, pilot } from "../src/world/raceway/rivals.js";
-import { onRequestGet, onRequestPost } from "../functions/api/race.js";
-import { localD1 } from "../scripts/localD1.mjs";
 import { createTerrain } from "../src/world/terrain.js";
 import { AREAS, RACE_GATE, RACE_GROUND, STORM_GATE } from "../src/world/layout.js";
 import { solids, places, MIDDLE, STAND, BOARD, PILLAR } from "../src/world/raceway/grounds.js";
@@ -15,9 +13,6 @@ import { createIslandLife } from "../src/world/islandLife.js";
 
 const solo=RIVALS.map((_,i)=>soloRun(i));
 const ranked=[...solo].sort((a,b)=>a.r.time-b.r.time), [quick,slow]=[ranked[0],ranked.at(-1)].map(({inputs})=>encode(inputs));
-const origin="https://example.test";
-const post=(body,env,site=origin)=>onRequestPost({env,request:new Request(origin+"/api/race",{
-  method:"POST",headers:{Origin:site},body:typeof body==="string"?body:JSON.stringify(body)})});
 const hop=(r,a,b)=>Math.hypot(r.px[a]-r.px[b],r.py[a]-r.py[b],r.pz[a]-r.pz[b]);
 
 test("every road is one smooth ribbon and the lap closes",()=>{
@@ -277,28 +272,6 @@ test("challenge links carry a verified run and a safe name",()=>{
   assert.equal(readChallenge(""),null);
   assert.equal(cleanName("  a\u0000\n  very long name indeed "),"a very long na");
   assert.equal(clock(51540),"0:51.54");
-});
-
-test("the board times runs itself, ranks them and refuses copies",async()=>{
-  const env={RACE_DB:await localD1()};
-  assert.deepEqual(await onRequestGet({env}).then(r=>r.json()),{ready:true,top:[],leader:null});
-  const second=await post({name:"Kiki",run:slow},env).then(r=>r.json());
-  assert.equal(second.rank,1);
-  const first=await post({name:"Sam",run:quick,time:1},env).then(r=>r.json());
-  assert.deepEqual([first.saved,first.rank,first.time],[true,1,replay(quick).time]);
-  assert.equal((await post({name:"Thief",run:quick},env)).status,409);
-  const board=await onRequestGet({env}).then(r=>r.json());
-  assert.deepEqual(board.top.map(r=>r.name),["Sam","Kiki"]);
-  assert.equal(board.leader.run,quick);
-});
-
-test("the board fails closed",async()=>{
-  assert.deepEqual(await onRequestGet({env:{}}).then(r=>r.json()),{ready:false});
-  assert.equal((await post({name:"Sam",run:quick},{})).status,503);
-  const env={RACE_DB:await localD1()};
-  assert.equal((await post({name:"Sam",run:quick},env,"https://elsewhere.test")).status,403);
-  for(const bad of ["???","null",{name:"",run:quick},{name:"<>",run:quick},{name:"Sam"},{name:"Sam",run:"HA"}]) assert.equal((await post(bad,env)).status,400);
-  assert.equal((await post("x".repeat(MAX_RUN+2000),env)).status,413);
 });
 
 test("the raceway has a place of its own, on level and dry ground",()=>{

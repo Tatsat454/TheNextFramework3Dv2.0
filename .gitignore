@@ -6,6 +6,7 @@ dist/
 .DS_Store
 *.log
 .vite/
+.wrangler/
 
 # Local leftover source dumps / unused public variants
 __pycache__/

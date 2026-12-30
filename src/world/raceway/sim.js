@@ -439,6 +439,7 @@ export function replay(text){
   return null;
 }
 
+export const ordinal=n=>n+(n%100>10&&n%100<14?"th":["th","st","nd","rd"][n%10]||"th");
 export const clock=ms=>`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,"0")}.${String(Math.floor(ms/10)%100).padStart(2,"0")}`;
 
 // A challenge link carries the friend's name and their whole run.

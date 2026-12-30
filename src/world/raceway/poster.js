@@ -1,5 +1,6 @@
 import { ROADS, SECTIONS, LENGTH, LAPS, main } from "./track.js";
 import { clock } from "./sim.js";
+import { standing } from "./board.js";
 
 // The two boards beside the island gate: the course on the left, times on the right.
 const W=1024, H=636, FACE='"Kanit","Arial Narrow",sans-serif';
@@ -26,19 +27,24 @@ function course(canvas){
   SECTIONS.forEach((q,i)=>{const y=166+i*66;g.fillStyle=q.color;g.beginPath();g.arc(62,y-12,11,0,7);g.fill();g.fillStyle="#f3edff";g.fillText(q.name,92,y);});
   g.fillStyle="#bba9ec";g.font=`600 34px ${FACE}`;g.fillText(`${LAPS} laps, 12 karts`,48,H-40);
 }
-function times(canvas,best,top){
+function times(canvas,best,board){
   const g=sheet(canvas,"Times to beat"),y0=214;
   g.fillStyle="#bba9ec";g.font=`600 38px ${FACE}`;g.fillText("Your best",48,154);
   g.fillStyle="#fff";g.font=`italic 800 132px ${FACE}`;g.fillText(best?clock(best):"Not set yet",44,y0+58);
   g.fillStyle="#6a43cf";g.fillRect(48,y0+92,W-96,5);
-  if(top?.length) top.slice(0,4).forEach((row,i)=>{
-    const y=y0+162+i*62;g.font=`600 46px ${FACE}`;g.fillStyle=i?"#cbbcf3":"#ffd52e";g.textAlign="left";g.fillText(`${i+1}   ${row.name}`,48,y,W-420);
-    g.textAlign="right";g.fillText(clock(row.time),W-48,y);
-  });
+  if(board?.top.length){
+    // Your own row is lit, and if you are further down, a line below says where.
+    const list=board.top.slice(0,board.you?4:5);
+    list.forEach((row,i)=>{
+      const y=y0+158+i*56;g.font=`600 44px ${FACE}`;g.fillStyle=row.mine?"#5fe9ff":i?"#cbbcf3":"#ffd52e";g.textAlign="left";g.fillText(`${i+1}   ${row.name}`,48,y,W-420);
+      g.textAlign="right";g.fillText(clock(row.time),W-48,y);
+    });
+    if(board.you){g.textAlign="left";g.fillStyle="#5fe9ff";g.font=`600 34px ${FACE}`;g.fillText(standing(board),48,H-28,W-96);}
+  }
   else{
     g.fillStyle="#f3edff";g.font=`600 46px ${FACE}`;
     [best?"Your best run races you as a ghost.":"Finish three laps to put a time here.","The storm gets worse every lap.","Drive through the gate to start."].forEach((t,i)=>g.fillText(t,48,y0+168+i*72,W-96));
   }
   g.textAlign="left";
 }
-export function poster(left,right,best,top){course(left);times(right,best,top);}
+export function poster(left,right,best,board){course(left);times(right,best,board);}

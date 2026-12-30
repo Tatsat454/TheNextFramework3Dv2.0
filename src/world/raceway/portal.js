@@ -73,7 +73,7 @@ float arms=.5+.5*sin(a*3.+log(r+.06)*7.+t*1.9+1.4*sin(a*2.-t*.6)),fine=.5+.5*sin
   // Local position: +Z is in front of the gate.
   const local=p=>({...toGate(p.x,p.z),y:p.y-y});
   let last=null;
-  let posted=false, seen=0;
+  let posted=false, asked=false, seen=0;
   const frustum=new T.Frustum(), eye=new T.Matrix4(), corner=new T.Vector3();
   return {
     root,
@@ -86,13 +86,17 @@ float arms=.5+.5*sin(a*3.+log(r+.06)*7.+t*1.9+1.4*sin(a*2.-t*.6)),fine=.5+.5*sin
       return !!from && Math.abs(l.z)<6 && Math.abs(from.z)<6 && from.z*l.z<=0 && from.z!==l.z && Math.abs(l.x)<OPENING.half-.3 && l.y>-2 && l.y<OPENING.height;
     },
     // Call after a journey or a race: the vehicle has jumped, and the times may have changed.
-    forget(){last=null;posted=false;},
+    forget(){last=null;posted=asked=false;},
     update(dt,camera,race){
       uniforms.t.value+=dt;
       const l=local(camera.position);
       grounds.update(dt,Math.hypot(l.x,l.z));
       if(!race) return;
+      const away=Math.hypot(l.x,l.z);
       if(!posted){posted=true;grounds.post(race);}
+      // Ask for the latest times once on each arrival.
+      if(away>140) asked=false;
+      else if(!asked&&away<100){asked=true;race.refresh().then(latest=>{if(latest) grounds.post(race);});}
       // From behind and from afar the opening shows its swirl; the view fades in on the way.
       const reach=l.z<1 ? 0 : T.MathUtils.clamp((75-Math.hypot(l.x,l.z))/12,0,1);
       uniforms.ready.value=seen*reach;

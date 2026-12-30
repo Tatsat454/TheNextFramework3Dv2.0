@@ -1,7 +1,7 @@
 import * as T from "three";
 import { air, GLOW } from "./air.js";
 import { ROADS, LAPS, LENGTH, CHASM, COLLAPSE, FISTS, WINDS, sectionAt } from "./track.js";
-import { TICK, COUNTDOWN, TIERS, RIDER, racer, advance, packInput, encode, decode, replay, clock, distance, progress, gust, gustComing, challengeHash, readChallenge } from "./sim.js";
+import { TICK, COUNTDOWN, TIERS, RIDER, racer, advance, packInput, encode, decode, replay, clock, distance, progress, gust, gustComing, ordinal, challengeHash, readChallenge } from "./sim.js";
 import { RIVALS, pilot, createPack } from "./rivals.js";
 import { createWorld } from "./world.js";
 import { createPost } from "./post.js";
@@ -9,9 +9,9 @@ import { createKarts, createTags, dress, HERO, TIER } from "./karts.js";
 import { createSparks, createRibbons, createRush } from "./effects.js";
 import { createRig } from "./rig.js";
 import { makeFrame, frame, onRoad } from "./road.js";
-import { createHud, ordinal } from "./hud.js";
+import { createHud } from "./hud.js";
 import { createAudio } from "./audio.js";
-import { fetchBoard, submitRun, personalBest, saveBest, saveName, savedName } from "./board.js";
+import { fetchBoard, submitRun, personalBest, saveBest, saveName, savedName, rows as tableRows, standing, slower, REFUSED } from "./board.js";
 import { poster } from "./poster.js";
 
 const lerp=(a,b,k)=>a+(b-a)*k, GHOST="#8df5ff";
@@ -102,9 +102,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
     catch(error){ building=world=karts=null;scene.clear();scene.add(camera);console.error(error);if(id===visit) {hud.loading(0,"The course didn't load. Leave and drive back in to try again.");} return; }
     if(id!==visit||!active) return;
     resize();menu();render(.016);await breathe();hud.loaded();settle=1.5;
-    const latest=await fetchBoard();
-    if(id!==visit||!active) return;
-    board=latest;if(phase==="menu") standings();
+    if(await refresh()&&id===visit&&phase==="menu") standings();
   }
   function reset(){
     me=racer();pack=createPack();auto=null;inputs=[];carry=0;area=-1;round++;cut=true;hold=0;hurt=0;result=null;posted=false;place=8;gapNote="";
@@ -167,19 +165,25 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
     let verdict=spot===1?`${gap} seconds clear of ${rival.name}.`:`${gap} seconds behind ${rival.name}.`;
     if(friend) verdict+=time<friend.time?` You beat ${friend.name}'s ${clock(friend.time)}.`:` ${friend.name}'s ${clock(friend.time)} still stands.`;
     else if(record&&previous) verdict+=" That's a new best.";
-    hud.result({place:spot,time,verdict,name:savedName(),canPost:!!board});hud.phase("finish");standings();
+    const kept=board?.you&&board.you.time<=time,offline=!board;
+    hud.result({place:spot,time,verdict,name:savedName(),canPost:!!board&&!kept});if(kept) hud.note(slower(board));hud.phase("finish");standings();
+    // Others may have posted while you were out there, or the board has only now come back.
+    refresh().then(latest=>{if(!latest||id!==round||!active||phase!=="finish"||posted) return;standings();if(offline) hud.offer(!(latest.you?.time<=time));});
     if(!reduced.matches) for(let i=0;i<9;i++) setTimeout(()=>{if(!active||phase!=="finish") return;frame(ROADS[0],(30+Math.random()*60),f);onRoad(f,(Math.random()-.5)*60,24+Math.random()*22,a);const c=[GLOW.gold,GLOW.cyan,GLOW.rose,GLOW.violet][i%4];spray.burst(a,c,46,26,{size:.5,life:1.5,fall:9,glow:3});spray.burst(a,"#ffffff",12,12,{size:1.1,life:.8,as:"star",glow:2});},200+i*330);
   }
-  function standings(mark=-1,rank=0){
-    if(board) return hud.standings(board.top,{title:"Fastest races",mark,note:board.top.length?(rank>8?`You are number ${rank}.`:""):"Nobody has posted a time yet."});
+  // Null means no board answered, and then the last one it gave still stands.
+  async function refresh(){const latest=await fetchBoard();if(latest) board=latest;return latest;}
+  function standings(){
+    if(board) return hud.standings(tableRows(board),{title:"Fastest races",note:board.top.length?standing(board):"Nobody has posted a time yet. Be the first."});
     hud.standings(best?[{name:"Your best",time:best.time}]:[],{title:"On this device",note:best?"":"Finish a race to set a time."});
   }
   async function submit(name){
     if(!result||posted) return;
     saveName(name);hud.busy();const id=visit,sent=result.run,answer=await submitRun(name,sent);
     if(id!==visit||result?.run!==sent) return;
-    if(answer.saved){posted=true;board={...board,top:answer.top};hud.note(`Posted. You are ${ordinal(answer.rank)} on the board.`,true);standings(answer.top.findIndex(r=>r.time===answer.time),answer.rank);}
-    else hud.note(answer.status===409?"This run is already on the board.":answer.status===400?"That name has no letters or numbers in it. Try another.":"The board didn't answer. Your run is safe, so try again.");
+    // A saved time comes with the new standings, and so does one that didn't beat your own.
+    if(answer.top){posted=true;board={...board,...answer};hud.note(answer.saved?`Posted. ${standing(answer)}`:slower(answer),true);standings();}
+    else hud.note(REFUSED[answer.reason]||"The board didn't answer. Your run is safe, so try again.");
   }
   async function share(){
     if(!result) return;
@@ -371,7 +375,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
 
   return {
     get active(){return active;},enter,render,preview,readChallenge,
-    poster:(left,right)=>poster(left,right,personalBest()?.time,board?.top),
+    refresh,poster:(left,right)=>poster(left,right,personalBest()?.time,board),
     debug:{
       set quality(q){quality=q;locked=true;resize();},get quality(){return quality;},get state(){return {phase,paused,quality,place,tick:me.tick,lap:me.lap,road:me.road,s:me.s,x:me.x,v:me.v,h:me.h,gate:me.gate,boost:me.boost,tank:me.tank,fall:me.fall,done:me.done};},
       get world(){return world;},get karts(){return karts;},get pack(){return pack;},get me(){return me;},camera,renderer,scene,
