@@ -9,7 +9,7 @@ export const GRADE=`
     float l=dot(a,vec3(.2126,.7152,.0722));return clamp(mix(vec3(l),a,1.16),0.,1.);
   }`;
 // One bad pixel must never spread: anything that is not a sane number counts as black.
-const SANE="vec3 sane(vec3 c){return c.r>=0.&&c.r<6e4&&c.g>=0.&&c.g<6e4&&c.b>=0.&&c.b<6e4?c:vec3(0.);}";
+const SANE="vec3 sane(vec3 c){return c.r<6e4&&c.g<6e4&&c.b<6e4?max(c,0.):vec3(0.);}";
 const VERT=`varying vec2 uv0;void main(){uv0=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 
 export function createPost(renderer){

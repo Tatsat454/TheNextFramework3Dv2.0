@@ -77,6 +77,8 @@ export function lit({surface="",pars="",vertexPars="",vertexMain="",uniforms={},
   return m;
 }
 // Unlit light: neon, crystals, signs. Colours above 1 bloom.
+// Added light is never negative: on a shape thinner than a pixel the smoothed edges can read past its
+// sides, and that would draw black dots along it.
 export function shine({vertexPars="",vertexMain="",pars="",surface,uniforms={},add=true,haze=.75,side=T.DoubleSide,...rest}){
   return new T.ShaderMaterial({
     uniforms:{...air,...uniforms},transparent:add,depthWrite:!add,side,blending:add?T.AdditiveBlending:T.NormalBlending,...rest,
@@ -101,7 +103,7 @@ export function shine({vertexPars="",vertexMain="",pars="",surface,uniforms={},a
     fragmentShader:`varying vec2 vUv;varying vec3 vW,vN,vTint;${NOISE}${AIR}${pars}
       void main(){vec3 c=vTint;float a=1.;${surface}
         float far=1.-exp(-pow(length(vW-cameraPosition)/1700.,1.3));
-        ${add?`gl_FragColor=vec4(c*a*(1.-far*${haze.toFixed(2)}),1.);`:`gl_FragColor=vec4(airy(c,vW),a);`}}`
+        ${add?`gl_FragColor=vec4(max(c*a*(1.-far*${haze.toFixed(2)}),0.),1.);`:`gl_FragColor=vec4(airy(c,vW),a);`}}`
   });
 }
 

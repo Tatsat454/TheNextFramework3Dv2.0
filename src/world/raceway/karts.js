@@ -157,15 +157,15 @@ function wheel(){
   return k.done();
 }
 
-const VERTEX="attribute vec4 ink;attribute float gear;attribute vec4 paint;attribute vec4 trim;varying vec4 vInk;varying float vHot;";
-const MOVE=`vec3 tone=ink.w<.5?ink.rgb:ink.w<1.5?paint.rgb:ink.w<2.5?trim.rgb:ink.w<3.5?ink.rgb:mix(trim.rgb,paint.rgb,.25);vInk=vec4(tone,ink.w);vHot=trim.w;
+const VERTEX="attribute vec4 ink;attribute float gear;attribute vec4 paint;attribute vec4 trim;attribute float gone;varying vec4 vInk;varying float vHot,vGone;";
+const MOVE=`vec3 tone=ink.w<.5?ink.rgb:ink.w<1.5?paint.rgb:ink.w<2.5?trim.rgb:ink.w<3.5?ink.rgb:mix(trim.rgb,paint.rgb,.25);vInk=vec4(tone,ink.w);vHot=trim.w;vGone=gone;
   if(gear>.5&&abs(gear-paint.w)>.5) moved*=0.;
   if(ink.w>3.5){float k=max(0.,position.z-.30);moved.y+=(sin(uT*15.-position.z*6.+paint.w*2.)*.15+.05)*k;moved.x+=sin(uT*11.-position.z*5.+position.x*3.+paint.w)*.16*k;}`;
 let geometry=null;
 const shapes=()=>geometry??={chassis:chassis(),driver:driver(),wheel:wheel()};
 function skinMaterial(){
-  return lit({rim:.7,vertexPars:VERTEX,vertexMain:MOVE,pars:"varying vec4 vInk;varying float vHot;",surface:`
-    float close_=length(vW-cameraPosition);if(close_<5.2){ivec2 g_=ivec2(gl_FragCoord.xy)&3;int o_=((g_.x^g_.y)&1)*8+(g_.y&1)*4+(((g_.x^g_.y)>>1)&1)*2+((g_.y>>1)&1);if(close_<2.8+2.4*(float(o_)+.5)/16.) discard;}
+  return lit({rim:.7,vertexPars:VERTEX,vertexMain:MOVE,pars:"varying vec4 vInk;varying float vHot,vGone;",surface:`
+    if(vGone>.0){ivec2 g_=ivec2(gl_FragCoord.xy)&3;int o_=((g_.x^g_.y)&1)*8+(g_.y&1)*4+(((g_.x^g_.y)>>1)&1)*2+((g_.y>>1)&1);if(vGone>(float(o_)+.5)/16.) discard;}
     diffuseColor.rgb=vInk.rgb;float gloss=vInk.w<.5?.35:vInk.w<2.5?.75:.05;
     if(vInk.w>2.5&&vInk.w<3.5){glow+=pow(vInk.rgb,vec3(1.4))*mix(1.5,4.5,vHot);diffuseColor.rgb*=.2;}
     wet=gloss*.42;vec3 e_=normalize(cameraPosition-vW),n_=inverseTransformDirection(normal,viewMatrix);
@@ -191,7 +191,7 @@ export function createKarts(scene,crew,{ghost=null}={}){
   const mesh=(g,count,per)=>{
     const q=g.clone(),paint=new Float32Array(count*4),trim=new Float32Array(count*4),c=new T.Color();
     for(let i=0;i<count;i++){const who=crew[Math.floor(i/per)];c.set(who.color);paint.set([c.r,c.g,c.b,GEAR[who.gear]??0],i*4);c.set(who.trim||"#ffffff");trim.set([c.r,c.g,c.b,0],i*4);}
-    q.setAttribute("paint",new T.InstancedBufferAttribute(paint,4));q.setAttribute("trim",new T.InstancedBufferAttribute(trim,4));
+    q.setAttribute("paint",new T.InstancedBufferAttribute(paint,4));q.setAttribute("trim",new T.InstancedBufferAttribute(trim,4));q.setAttribute("gone",new T.InstancedBufferAttribute(new Float32Array(count),1));
     const m=new T.InstancedMesh(q,skin,count);m.frustumCulled=false;m.castShadow=!ghost;m.receiveShadow=!ghost;m.renderOrder=ghost?4:0;scene.add(m);return m;
   };
   const hull=mesh(s.chassis,n,1),person=mesh(s.driver,n,1),wheels=mesh(s.wheel,n*4,4);wheels.castShadow=person.castShadow=false;
@@ -205,17 +205,19 @@ export function createKarts(scene,crew,{ghost=null}={}){
   const shade=ghost?null:new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),Object.assign(shine({add:false,haze:0,pars:"varying float dim;",vertexPars:"varying float dim;",vertexMain:"dim=length(wm[0].xyz);",surface:"float r=length((vUv-.5)*2.);a=(1.-smoothstep(.15,1.,r))*.62*clamp((5.6-dim)*.6,0.,1.);c=vec3(.02,.015,.06);if(a<.01)discard;",polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}),{transparent:true,depthWrite:false}),n);
   if(shade){shade.frustumCulled=false;shade.renderOrder=2;scene.add(shade);}
 
-  const f=makeFrame(),m=new T.Matrix4(),q=new T.Matrix4(),e=new T.Euler(),v=new T.Vector3(),one=new T.Vector3(),turn=new T.Quaternion(),hide=new T.Matrix4().makeScale(0,0,0);
+  const f=makeFrame(),m=new T.Matrix4(),q=new T.Matrix4(),e=new T.Euler(),v=new T.Vector3(),one=new T.Vector3(),turn=new T.Quaternion(),hide=new T.Matrix4().makeScale(0,0,0),look=new T.Vector3();
+  const away=i=>{hull.setMatrixAt(i,hide);person.setMatrixAt(i,hide);for(let j=0;j<4;j++) wheels.setMatrixAt(i*4+j,hide);flames.setMatrixAt(i*2,hide);flames.setMatrixAt(i*2+1,hide);shade?.setMatrixAt(i,hide);};
   const state=crew.map(()=>({at:new T.Vector3(),up:new T.Vector3(0,1,0),ahead:new T.Vector3(0,0,-1),right:new T.Vector3(1,0,0),matrix:new T.Matrix4(),yaw:0,roll:0,pitch:0,spin:0,squash:0,flip:0,steer:0,push:0,high:0}));
   return {
     state,skin,
     meshes:[hull,person,wheels,flames,shade].filter(Boolean),
     show(on){for(const o of [hull,person,wheels,flames,shade]) if(o) o.visible=on;},
     dispose(){for(const o of [hull,person,wheels,flames,shade]) if(o){scene.remove(o);o.geometry.dispose();o.dispose();}skin.dispose();},
-    update(dt,poses,{snap=false}={}){
+    update(dt,poses,{snap=false,lens=null}={}){
+      if(lens) lens.getWorldDirection(look);
       poses.forEach((r,i)=>{
         const o=state[i],ease=k=>snap?1:1-Math.exp(-dt*k);
-        if(!r||r.hidden){hull.setMatrixAt(i,hide);person.setMatrixAt(i,hide);for(let j=0;j<4;j++) wheels.setMatrixAt(i*4+j,hide);flames.setMatrixAt(i*2,hide);flames.setMatrixAt(i*2+1,hide);shade?.setMatrixAt(i,hide);return;}
+        if(!r||r.hidden){away(i);return;}
         const road=ROADS[r.road],pace=Math.min(1,r.v/41),flying=r.h>.25;
         frame(road,r.s,f);onRoad(f,r.x,r.h,o.at);o.up.copy(f.u);
         o.steer+=(r.steer-o.steer)*ease(14);
@@ -240,9 +242,13 @@ export function createKarts(scene,crew,{ghost=null}={}){
         for(const j of [0,1]){flames.setMatrixAt(i*2+j,q.makeTranslation(j?.40:-.40,.80,1.72).premultiply(m));push.array[i*2+j]=o.push;}
         for(const w of [hull,person,wheels]){const a=w.geometry.attributes.trim,c=w===wheels?4:1;for(let j=0;j<c;j++) a.array[(i*c+j)*4+3]=o.push;}
         if(shade){if(r.fall||r.h<-.2||r.h>14) shade.setMatrixAt(i,hide);else{onRoad(f,r.x,.07,v);const k=3.5+r.h*.25;q.makeBasis(o.right,f.u,one.copy(o.ahead).negate()).scale(one.set(k,1,k*1.35)).setPosition(v);shade.setMatrixAt(i,q);}}
+        // A rival right behind you would fill the lens, so it fades as it comes between you and the camera.
+        const gone=lens&&i?1-T.MathUtils.smoothstep(v.copy(o.at).sub(lens.position).dot(look),5,6.1):0;
+        for(const w of [hull,person,wheels]){const a=w.geometry.attributes.gone,c=w===wheels?4:1;for(let j=0;j<c;j++) a.array[i*c+j]=gone;}
+        if(gone>=1) away(i);
       });
       for(const o of [hull,person,wheels,flames,shade]) if(o) o.instanceMatrix.needsUpdate=true;
-      for(const w of [hull,person,wheels]) w.geometry.attributes.trim.needsUpdate=true;push.needsUpdate=true;
+      for(const w of [hull,person,wheels]) w.geometry.attributes.trim.needsUpdate=w.geometry.attributes.gone.needsUpdate=true;push.needsUpdate=true;
     }
   };
 }

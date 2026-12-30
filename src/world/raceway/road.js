@@ -142,11 +142,13 @@ function shared(road,side,s){
 }
 
 // The full profile at one point: surface, kerbs, a low wall or lit rail, skirts and belly.
-function profile(road,s,{l,r,wallL=true,wallR=true,deep=1.5}={}){
+function profile(road,s,{l,r,wallL=true,wallR=true,bare=0,deep=1.5}={}){
   const z=themeIndex(road,s), rail=z===3||z===5||z===0, wide=Math.max(-l,r), out=[];
   const kerb=.95, lip=.16;
   // left side, from the outside in, so every face looks outward
   const side=(k,x,wall)=>{
+    // Beside a lane that will fall away the road simply carries on: no kerb down the middle to give it away.
+    if(k===bare) return [1,1,3,3,3].map(id=>[x,0,x,0,id]).concat([[x,0,x,-deep,2]]);
     const e=x+k*kerb, w=[];
     // Always six pieces, whatever stands here, so each one joins on to itself a step further along.
     w.push([x,0,x+k*.42,lip,1]);w.push([x+k*.42,lip,e,lip,1]);
@@ -183,7 +185,7 @@ export function createRoads(scene){
     for(const [a,b] of road.gaps) split(a,b);
     if(!k){
       split(CHASM.from,CHASM.to,{r:CHASM.ledge});
-      for(const c of COLLAPSE) split(c.from,c.to,c.x0<-50?{l:c.x1}:{r:c.x0});
+      for(const c of COLLAPSE) split(c.from,c.to,c.x0<-50?{l:c.x1,bare:-1}:{r:c.x0,bare:1});
     }
     // The main road steps from wide to narrow at each fork and back at each merge, so the drawing breaks there too.
     if(!k) for(const o of branches) for(const at of [o.from,o.to]) runs=runs.flatMap(([p,q,keep])=>at<=p||at>=q?[[p,q,keep]]:[[p,at,keep],[at,q,keep]]);
@@ -191,7 +193,7 @@ export function createRoads(scene){
       const lo=!k&&branches.some(o=>o.from===a)?a+1:a, hi=!k&&branches.some(o=>o.to===b)?b-1:b;
       cut(road,a,b,s=>{
         const at=clamp(s,Math.max(0,lo),Math.min(road.n-1,hi)), l=keep?.l??-edgeAt(free,road,-1,at), r=keep?.r??edgeAt(free,road,1,at), mouth=side=>shared(road,side,s);
-        return profile(road,s,{l,r,wallL:!(keep?.l!==undefined)&&!isOpen(road,-1,s)&&!mouth(-1)&&!inTube(k?-99:s),wallR:!(keep?.r!==undefined)&&!isOpen(road,1,s)&&!mouth(1)&&!inTube(k?-99:s),deep:k?1.2:1.5});
+        return profile(road,s,{l,r,wallL:!(keep?.l!==undefined)&&!isOpen(road,-1,s)&&!mouth(-1)&&!inTube(k?-99:s),wallR:!(keep?.r!==undefined)&&!isOpen(road,1,s)&&!mouth(1)&&!inTube(k?-99:s),bare:keep?.bare,deep:k?1.2:1.5});
       });
     }
   });

@@ -321,7 +321,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
     }
     const k=carry/TICK;
     between(old[0],me,k,pose[0]);pack.pack.forEach((q,i)=>between(old[i+1],q.r,k,pose[i+1]));pose[0].hidden=phase==="menu"||phase==="load";
-    karts.update(run,pose);
+    karts.update(run,pose,{lens:camera});
     const mine=karts.state[0],lead=phase==="menu"||phase==="load"?pack.pack[2].r:me;
     if(spirit){between(ghostOld,ghost.r,k,ghostPose);ghostPose.hidden=ghost.over||phase!=="race";spirit.update(run,[ghostPose]);spirit.skin.uniforms.shown.value=T.MathUtils.smoothstep(spirit.state[0].at.distanceTo(mine.at),1.5,8)*(me.tick<30?0:1);}
     if(phase==="menu"||phase==="load"){rig.show(dt,{state:karts.state.slice(1)},pack.pack.map(q=>q.r));focus.copy(karts.state[3].at);}

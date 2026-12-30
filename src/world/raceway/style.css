@@ -20,7 +20,7 @@
 .race-lap{position:absolute;left:clamp(18px,3vw,46px);top:clamp(12px,2.4vh,26px);font-size:clamp(20px,3.4vh,32px);font-weight:700;font-style:italic}
 .race-time{position:absolute;top:clamp(10px,2vh,22px);left:50%;transform:translateX(-50%);text-align:center;font-size:clamp(24px,4.2vh,40px);line-height:1}
 .race-time span{display:block;margin-top:5px;font-size:.5em;font-weight:600;min-height:1.1em;-webkit-text-stroke-width:5px}
-.race-map{position:absolute;right:clamp(12px,2vw,30px);top:clamp(52px,8vh,74px);width:clamp(150px,25vh,250px);fill:none;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.race-map{position:absolute;right:clamp(12px,2vw,30px);top:clamp(52px,8vh,74px);width:clamp(150px,min(25vh,20vw),250px);fill:none;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
 .race-under{stroke:var(--ink);stroke-width:30;opacity:.85}.race-line path{stroke-width:14}.race-cuts path{stroke:#fff;stroke-width:7;stroke-dasharray:2 17;opacity:.7}
 .race-dots circle{stroke:var(--ink);stroke-width:6}.race-dots .me{stroke:#fff;stroke-width:9}
 .race-power{position:absolute;right:clamp(16px,3vw,44px);bottom:clamp(16px,3.6vh,38px);width:clamp(180px,24vw,310px);text-align:right}
@@ -38,12 +38,13 @@
 .race-alert:is([data-kind=fall],[data-kind=strike]) i{clip-path:polygon(52% 0,92% 0,62% 38%,100% 38%,26% 100%,42% 54%,4% 54%);width:15px;background:var(--volt)}
 .race-alert[data-kind=fall]{background:rgba(150,28,20,.92)}
 @keyframes race-blink{0%,100%{opacity:.25}35%{opacity:1}}
-.race-call{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:clamp(52px,12vh,120px);font-weight:800;font-style:italic;line-height:1;letter-spacing:-.03em;opacity:0;-webkit-text-stroke-width:12px}
+.race-call{position:absolute;left:0;right:0;top:max(27%,calc(clamp(86px,15vh,140px) + 54px));text-align:center;font-size:clamp(52px,12vh,120px);font-weight:800;font-style:italic;line-height:1;letter-spacing:-.03em;opacity:0;-webkit-text-stroke-width:12px}
 .race-call.show{opacity:1;animation:race-pop .34s cubic-bezier(.2,1.5,.4,1)}
 .race-call:is([data-tone=small],[data-tone=good],[data-tone=bad]){font-size:clamp(28px,5.4vh,54px);-webkit-text-stroke-width:9px;letter-spacing:-.01em}
 .race-call:is([data-tone=big],[data-tone=good]){color:var(--volt)}.race-call[data-tone=bad]{color:#ff9d8a}
 @keyframes race-pop{0%{transform:scale(1.7);opacity:0}}
-.race-section{position:absolute;left:0;right:0;bottom:20%;text-align:center;font-size:clamp(34px,7vh,72px);font-weight:800;font-style:italic;letter-spacing:-.02em;color:var(--here);opacity:0;transform:translateX(-50px);transition:opacity .35s,transform .5s cubic-bezier(.2,.9,.3,1)}
+/* The section's name stands over the place number, clear of the kart, the speed and the calls above. */
+.race-section{position:absolute;left:clamp(18px,3vw,46px);bottom:calc(clamp(12px,3vh,34px) + clamp(84px,15vh,150px)*.8 + 2.6vh);font-size:clamp(24px,5.6vh,58px);font-weight:800;font-style:italic;letter-spacing:-.02em;color:var(--here);opacity:0;transform:translateX(-50px);transition:opacity .35s,transform .5s cubic-bezier(.2,.9,.3,1)}
 .race-section.show{opacity:1;transform:none}
 .race-tools{position:absolute;right:clamp(10px,2vw,28px);top:clamp(8px,1.6vh,16px);display:flex;gap:4px;z-index:3}
 .race-tools button{padding:8px 11px;font-size:15px;font-weight:600;text-shadow:0 1px 6px var(--ink),0 0 2px var(--ink)}
@@ -106,8 +107,8 @@
   .race .race-boost{right:136px;bottom:14px;width:78px;height:78px;border-radius:50%;background:rgba(95,230,255,.9);font-size:19px}
   .race :is(.race-drift,.race-boost):active{scale:.93}
   .race-place{left:auto;right:18px;bottom:148px}.race-place b{font-size:64px}.race-place i{font-size:24px}
-  .race-section.show{bottom:44%}
-  .race-power{right:auto;left:50%;transform:translateX(-50%);bottom:12px;width:150px;text-align:center}.race-speed b{font-size:32px}.race-tank{height:14px;padding:3px}
+  .race-section{bottom:36%}
+  .race-power{right:auto;left:50%;transform:translateX(-50%);bottom:12px;width:min(150px,22vw);text-align:center}.race-speed b{font-size:32px}.race-tank{height:14px;padding:3px}
 }
 @media (max-width:760px){
   .race-start{grid-template-columns:1fr;align-content:end;background:linear-gradient(0deg,rgba(19,10,46,.92) 30%,transparent)}
@@ -119,15 +120,26 @@
   .race-start .race-logo{width:min(80vw,330px)}
 }
 @media (max-width:760px) and (orientation:portrait){
-  .race-time{left:auto;right:14px;top:176px;transform:none;text-align:right;font-size:24px}
+  .race-tools button{padding:8px 7px;font-size:14px}
+  .race-lap{font-size:20px}
+  .race-time{left:auto;right:14px;top:150px;transform:none;text-align:right;font-size:24px}
+  .race-alert{top:200px;padding:6px 16px 7px;font-size:clamp(14px,4.1vw,20px)}
+  .race-alert i{width:9px;height:16px}
+  .race-call{top:max(29%,246px);font-size:min(17vw,96px)}
+  .race-call:is([data-tone=small],[data-tone=good],[data-tone=bad]){font-size:min(9vw,44px)}
 }
 @media (max-width:760px) and (orientation:portrait) and (pointer:coarse){
-  .race .race-power{left:16px;top:50px;bottom:auto;transform:none;text-align:left;width:128px}
+  .race-section{bottom:44%}
+  .race .race-power{left:16px;top:58px;bottom:auto;transform:none;text-align:left;width:128px}
   .race-steer{width:52%}.race-steer i::after{left:50%!important;right:auto!important;margin-left:-29px}
 }
 @media (max-height:460px){
-  .race-place b{font-size:64px}.race-power{width:170px}.race-speed b{font-size:34px}.race-tank{height:14px;padding:3px}
+  .race-place b{font-size:64px}.race-power{width:min(170px,22vw)}.race-speed b{font-size:34px}.race-tank{height:14px;padding:3px}
   .race-start{padding-top:40px}.race-start .race-logo{width:250px}.race-pitch{font-size:15px;margin-bottom:10px!important}.race-keys{margin-top:12px!important}
   .race-map{width:104px;top:44px}
 }
+@media (max-height:460px) and (pointer:fine){.race-section{bottom:84px}}
+@media (max-width:640px) and (orientation:landscape){.race-time{left:42%}.race-map{width:104px}}
+@media (max-height:640px) and (orientation:portrait){.race-call{font-size:min(13vw,64px)}.race-section{font-size:22px}}
+@media (min-width:761px) and (orientation:portrait){.race-alert{top:clamp(200px,24vh,300px)}.race-call{top:32%}}
 @media (prefers-reduced-motion:reduce){.race *{animation-duration:.01s!important;transition-duration:.01s!important}.race-eye{animation:none!important}}
