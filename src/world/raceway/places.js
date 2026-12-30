@@ -153,7 +153,7 @@ function cliffs(w){
   props(kit,w,main,m("cliffs"),m("t4"),{lands:["cliffs"],every:20,keel:false,tall:30});
   props(kit,w,B.leap,16,30,{lands:["cliffs"],every:14});props(kit,w,B.leap,B.leap.marks.far+4,B.leap.n-24,{lands:["leap"],every:18});
   for(let s=m("cliffs",20);s<m("cliffs-end");s+=26) for(const side of [-1,1]){
-    if(main.open.some(([a,b,k])=>k===side&&s>a-3&&s<b+3)||Math.abs(s-m("leap-fork"))<46&&side<0) continue;
+    if(main.open.some(([a,b,k])=>k===side&&s>a-3&&s<b+3)||s>m("leap-fork",-90)&&s<m("leap-fork",46)&&side<0) continue;
     lampPost(kit,w,main,s,side*((side<0?main.wl:main.wr)[s]+2.1),gold,-.6);
   }
   // Arches left from an older road, some still whole.

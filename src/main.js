@@ -338,10 +338,10 @@ const loadRace = () => raceLoading ??= Promise.all([import("./world/raceway/inde
   .then(([{ createRaceway }]) => race = createRaceway({
     renderer, music, clearKeys, follow,
     onLeave() {
-      // Set the kart down on the road in front, pointed at the arcade.
+      // Set the kart down on the road in front, looking back into the course.
       const { x, z, facing } = RACE_GATE;
-      vehicle.teleport(x + Math.sin(facing) * 13, z + Math.cos(facing) * 13, .5);
-      follow.alignTo(.5);
+      vehicle.teleport(x + Math.sin(facing) * 15, z + Math.cos(facing) * 15, facing + Math.PI);
+      follow.alignTo(facing + Math.PI);
       follow.snap(vehicle.position);
       raceGate.forget();
     },

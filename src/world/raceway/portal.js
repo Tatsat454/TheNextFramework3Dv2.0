@@ -51,7 +51,7 @@ export function createRaceGate({heightAt,colliders,renderer}){
         float edge=max(abs(q.x),abs(q.y));
         float rim=smoothstep(.74,1.,edge);
         vec2 wave=vec2(sin(q.y*9.+t*2.6),cos(q.x*8.-t*2.2))*.007*(.25+rim);
-        vec3 seen=film(texture2D(view,gl_FragCoord.xy/size+wave).rgb);seen*=seen;
+        vec3 seen=film(texture2D(view,gl_FragCoord.xy/size+wave).rgb*1.12);
         float a=atan(q.y,q.x),r=length(q);
 float arms=.5+.5*sin(a*3.+log(r+.06)*7.+t*1.9+1.4*sin(a*2.-t*.6)),fine=.5+.5*sin(a*7.+log(r+.05)*13.+t*3.1);
         vec3 idle=mix(vec3(.022,.010,.085),vec3(.24,.075,.72),arms*arms*smoothstep(1.35,.1,r));

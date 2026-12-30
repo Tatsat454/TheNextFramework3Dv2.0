@@ -228,7 +228,7 @@ export { main, branches };
 export const LENGTH=main.n;
 
 // The main road widens for each fork and merge so both ways are plain to see.
-const FLARE=46, FORK=88;
+const FLARE=46, FORK=88; // the cascade fork is short: rock stands beside it
 for(const b of branches){
   const grow=(at,reach,edge,sign)=>{
     const w=sign<0?main.wl:main.wr;
@@ -237,7 +237,7 @@ for(const b of branches){
       w[s]=Math.max(w[s],mix(w[s],edge,smooth(1-i/reach)));
     }
   };
-  grow(b.from,FORK,Math.abs(b.out)+LANE,b.side);
+  grow(b.from,b.id==="inner"?FLARE:FORK,Math.abs(b.out)+LANE,b.side);
   const w=b.joinSide<0?main.wl:main.wr;
   for(let i=0;i<=FLARE;i++){ const s=(b.to+i)%LENGTH; w[s]=Math.max(w[s],mix(Math.abs(b.back)+LANE,w[s],smooth(i/FLARE))); }
 }

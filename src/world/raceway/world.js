@@ -15,7 +15,7 @@ export function createWorld(scene){
     glowMat:(color,k)=>new T.MeshBasicMaterial({color:hot(color,k)}),
     windMat:shine({haze:.4,uniforms:{},surface:"float k=fract(vUv.x*3.-uT*1.2);c=vec3(.35,1.5,1.7)*(.25+1.5*smoothstep(.55,1.,k))*smoothstep(.2,.6,uStorm+.12);"}),
     islet(x,y,z,k,seed){
-      const def={id:"islet",x,z,rx:58*k,rz:50*k,y,deep:86*k,hills:4*k,seed:seed*7+200,ground:[]},own=land.shape(def),mesh=new T.Mesh(land.islandGeometry(own,{rings:9,under:9}),land.ground);
+      const def={id:"islet",x,z,rx:58*k,rz:50*k,y,deep:86*k,hills:4*k,seed:seed*7+200,ground:[]},own=land.shape(def),mesh=new T.Mesh(land.islandGeometry(own,{rings:9,under:9,sides:60}),land.ground);
       mesh.castShadow=mesh.receiveShadow=true;scene.add(mesh);const r=dice(seed+70);
       for(let i=0;i<9;i++){const a=r()*6.283,d=r.between(.5,.86)*own.edge(x+Math.cos(a),z+Math.sin(a));w.groves.push([x+Math.cos(a)*d,own.height(x+Math.cos(a)*d,z+Math.sin(a)*d)-.2,z+Math.sin(a)*d,r.between(.7,1.2),r()*6.283,r()<.6]);}
     },

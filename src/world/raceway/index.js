@@ -297,7 +297,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
 
   // ---- One frame --------------------------------------------------------------
   function render(dt,draw=true){
-    if(!world||!karts) return;
+    if(!world||!karts||!pack) return;
     dt=Math.min(dt,.1);const live=paused?0:dt;
     if(!paused&&phase!=="load"){
       carry=Math.min(carry+dt,.13);
@@ -334,11 +334,11 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
   }
 
   // The island gate looks into the real course once it has been built.
-  const inside=new T.Matrix4(),seen=new T.Matrix4(),peek=new T.PerspectiveCamera(),up=new T.Vector3(0,1,0);let turn=0;
+  const inside=new T.Matrix4(),seen=new T.Matrix4(),peek=new T.PerspectiveCamera(),up=new T.Vector3(0,1,0),TIP=new T.Matrix4().makeRotationX(.23);let turn=0; // tipped back, so the sky shows from the island's high camera
   function preview(from,gate,buffer,dt){
     if(!world||!karts||active) return false;
     if(turn++%2) return true;
-    frame(ROADS[0],LENGTH-52,f);inside.makeBasis(a.copy(f.t).cross(up).normalize(),up,b.copy(f.t).setY(0).normalize().negate()).setPosition(f.p);
+    frame(ROADS[0],LENGTH-52,f);inside.makeBasis(a.copy(f.t).cross(up).normalize(),up,b.copy(f.t).setY(0).normalize().negate()).multiply(TIP).setPosition(f.p.addScaledVector(up,4.2));
     if(phase!=="gate"){reset();phase="gate";for(let i=0;i<COUNTDOWN;i++) pack.step(pack.pack[2].r);}
     peek.copy(from,false);peek.matrixAutoUpdate=false;seen.copy(gate).invert().multiply(from.matrixWorld);peek.matrix.multiplyMatrices(inside,seen);peek.matrix.decompose(peek.position,peek.quaternion,peek.scale);
     peek.near=.3;peek.far=5000;peek.updateProjectionMatrix();peek.updateMatrixWorld(true);

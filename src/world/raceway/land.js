@@ -22,8 +22,8 @@ const m=(name,off=0)=>Math.round(M[name]+off);
 // ground: stretches of road that rest on this island. Its hills grow to meet them.
 export const ISLANDS=[
   {id:"skyport",x:92,z:334,rx:246,rz:96,y:-1.5,deep:120,hills:5,seed:3,ground:[span(main,m("landing",18),LENGTH+138)],trees:90,pink:.75},
-  {id:"cliffs",x:-292,z:192,rx:132,rz:150,y:22,deep:150,hills:9,seed:11,peak:[-262,190,40,46],ground:[span(main,m("cliffs",-56),m("t4",14)),span(B.leap,0,24)],trees:210,pink:.45},
-  {id:"leap",x:-452,z:182,rx:62,rz:68,y:41,deep:86,hills:4,seed:17,ground:[span(B.leap,92,236)],trees:40,pink:.9},
+  {id:"cliffs",x:-292,z:192,rx:132,rz:150,y:22,deep:150,hills:9,seed:11,peak:[-262,190,40,46],ground:[span(main,m("cliffs",-56),m("t4",14)),span(B.leap,0,24)],trees:210,pink:.45,cut:[-404,232,34]},
+  {id:"leap",x:-452,z:182,rx:62,rz:68,y:41,deep:86,hills:4,seed:17,ground:[span(B.leap,92,236)],trees:40,pink:.9,cut:[-392,232,34]},
   {id:"temple",x:-282,z:-116,rx:152,rz:138,y:92,deep:150,hills:5,seed:23,pits:[[-306,-159,15,27,34]],ground:[span(main,m("temple",-44),m("spiral",10)),span(B.passage,60,250)],trees:150,pink:.7},
   {id:"landing",x:274,z:-238,rx:58,rz:42,y:98,deep:72,hills:3,seed:31,ground:[span(main,m("falls",-2),m("falls",84))],trees:26,pink:.3},
   {id:"pool",x:474,z:-22,rx:104,rz:112,y:-38,deep:92,hills:4,seed:37,ground:[span(main,m("rider-lead",-26),m("tunnel-lead",-2)),span(B.inner,0,0)],trees:110,pink:.25,bowl:[470,-20,0]},
@@ -39,6 +39,10 @@ function shape(def){
   for(let j=0;j<SEG;j++){
     const a=j/SEG*Math.PI*2, c=Math.cos(a), s=Math.sin(a), base=1/Math.hypot(c/def.rx,s/def.rz);
     rim[j]=base*(1+.13*noise3(c*1.7+seed,s*1.7,seed)+.07*noise3(c*5+seed,s*5,2)+.035*noise3(c*13,s*13+seed,4));
+    if(def.cut){ // open sky for a jump: stop short of this circle
+      const [x,z,r]=def.cut,along=(x-cx)*c+(z-cz)*s,off=Math.abs((x-cx)*s-(z-cz)*c);
+      if(along>0&&off<r) rim[j]=Math.min(rim[j],along-Math.sqrt(r*r-off*off));
+    }
   }
   for(const p of ground){
     const dx=p[0]-cx,dz=p[2]-cz,d=Math.hypot(dx,dz)+p[3]+7,a=(Math.atan2(dz,dx)/(Math.PI*2)+1)%1*SEG,wide=Math.ceil(SEG*(p[3]+10)/(Math.PI*2*Math.max(d,20)));
@@ -68,8 +72,8 @@ function shape(def){
   return {rim,SEG,edge,height,cx,cz,def,inside:(x,z,k=.94)=>Math.hypot(x-cx,z-cz)<edge(x,z)*k};
 }
 
-function islandGeometry(land,{rings,under=13}={}){
-  const {SEG,rim,height,cx,cz,def}=land, reach=Math.max(def.rx,def.rz), R=rings??clamp(Math.round(reach/3.1),12,72);
+function islandGeometry(land,{rings,under=13,sides=0}={}){
+  const {height,cx,cz,def}=land, SEG=sides||land.SEG, rim=sides?Array.from({length:sides},(_,j)=>land.rim[Math.round(j/sides*land.SEG)%land.SEG]):land.rim, reach=Math.max(def.rx,def.rz), R=rings??clamp(Math.round(reach/3.1),12,72);
   const pos=[],tint=[],index=[];
   const put=(x,y,z,g)=>{pos.push(x,y,z);tint.push(g);};
   for(let i=0;i<=R;i++) for(let j=0;j<SEG;j++){
@@ -266,7 +270,7 @@ export function createLand(scene){
   steps.push(()=>{
     const r=dice(77), shapes=[0,1,2].map(i=>{
       const def={id:"far"+i,x:0,z:0,rx:[62,88,46][i],rz:[54,60,50][i],y:0,deep:[84,96,92][i],hills:7,seed:101+i*13,ground:[],peak:[[8,4,24,34],[-26,6,30,22],[0,0,18,40]][i]};
-      const land=shape(def);return {land,geometry:islandGeometry(land,{rings:12,under:8})};
+      const land=shape(def);return {land,geometry:islandGeometry(land,{rings:9,under:8,sides:44}),small:islandGeometry(land,{rings:4,under:5,sides:20})};
     });
     const spots=[];
     for(let i=0;i<30;i++){
@@ -276,14 +280,14 @@ export function createLand(scene){
     // A few small stones close to the road, for something to rush past.
     for(let i=0;i<46;i++){const a=r()*6.283,d=r.between(120,560),x=Math.cos(a)*d+40,z=Math.sin(a)*d+40,y=r.between(-60,150),k=r.between(.05,.16);if(!roadsNear(x,z,k*90+16).some(p=>Math.abs(p[1]-y)<k*110+22)&&!ISLANDS.some(o=>Math.hypot(x-o.x,z-o.z)<Math.max(o.rx,o.rz)*1.2+k*60&&y<o.y+40&&y>o.y-o.deep)) spots.push({x,y,z,k,yaw:r()*6.283,kind:2});}
     const pinks=[],greens=[],v=new T.Vector3(),world=new T.Matrix4();
-    shapes.forEach(({land,geometry},kind)=>{
-      const mine=spots.filter(o=>o.kind===kind).map(o=>{
+    shapes.forEach(({land,geometry,small},kind)=>{
+      const stand=o=>{
         const m=mat.clone().compose(p.set(o.x,o.y,o.z),q.setFromAxisAngle(up,o.yaw),s.setScalar(o.k)),t=dice(Math.round(o.x*13+o.z*7));
         for(let i=0;i<(o.k<.2?4:24);i++){const a=t()*6.283,d=Math.sqrt(t())*.82*land.edge(Math.cos(a),Math.sin(a)),x=Math.cos(a)*d,z=Math.sin(a)*d;v.set(x,land.height(x,z)-.3,z).applyMatrix4(m);
           (t()<.5?pinks:greens).push(world.clone().compose(v.clone(),new T.Quaternion().setFromAxisAngle(up,t()*6.283),s.setScalar(o.k<.2?t.between(.5,.9):t.between(1.5,2.7)*Math.min(1.3,o.k)).clone()));}
         return m;
-      });
-      place(mine,geometry,ground,{cast:false,receive:false});
+      },mine=spots.filter(o=>o.kind===kind);
+      place(mine.filter(o=>o.k>=.2).map(stand),geometry,ground,{cast:false,receive:false});place(mine.filter(o=>o.k<.2).map(stand),small,ground,{cast:false,receive:false});
     });
     place(pinks,kinds.pink[0],leaf,{cast:false,receive:false});place(greens,kinds.green[0],leaf,{cast:false,receive:false});
     lands.spots=spots;

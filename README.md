@@ -43,10 +43,10 @@ Built with Three.js, Vite, a lot of AI help, and too many late nights.
 </p>
 
 <p align="center">
-  <img src="screenshots/race-torii.jpg" width="49%" alt="The kart racing into a tunnel of vermilion torii gates above the clouds" />
-  <img src="screenshots/race-gate.jpg" width="49%" alt="The vermilion race gate beside the Market Row arcade, with the course visible through it" />
+  <img src="screenshots/race-start.jpg" width="49%" alt="Twelve karts on the starting grid at Skyport Station at sunset" />
+  <img src="screenshots/race-storm.jpg" width="49%" alt="Racing over Lightning Bridge in a thunderstorm on the final lap" />
   <br />
-  <sub><b>Thousand Gates</b> · race the ribbon of light &nbsp;|&nbsp; <b>The race gate</b> · drive through it at Market Row</sub>
+  <sub><b>Stormbreak Speedway</b> · twelve karts, three laps &nbsp;|&nbsp; <b>Lightning Bridge</b> · on the final lap</sub>
 </p>
 
 ---
@@ -71,7 +71,7 @@ The island spans a 700 × 700 world. Open the live atlas with **M**, tap the min
 | `2` | **Temple of Tribulations** | Enter the Research Sanctuary. Walk the hall and open project statues. |
 | `3` | **Market Row** | Enter the retro arcade. Play cabinets, chase high scores. |
 | `4` | **Lotus Garden** | Scenic lagoon, bridge, and lanterns — pure vibes. |
-| `5` | **Thousand Gates** | Drive through the vermilion gate beside the arcade to race above the clouds. |
+| `5` | **Stormbreak Speedway** | Drive through the storm gate beside the arcade to race above the clouds. |
 | `0` | **Home** | Warp back to spawn. |
 
 ### Vehicles (`V` to cycle)
@@ -113,16 +113,17 @@ Walk with **WASD**, drag to look around, and click or tap a cabinet. **E** plays
 
 Personal bests are saved in the browser and appear on the rear wall, in the list and on each machine. The interior uses procedural Three.js geometry, live game previews and a low-resolution floor reflection. The island pavilion still uses the existing GLB.
 
-### Thousand Gates
+### Stormbreak Speedway
 
-Press **5** on the island and drive through the gate, or append `?race` to the site URL to start there. The kart accelerates by itself. Stay on the ribbon of light to fill the lanterns, then hold **Space** to boost.
+Press **5** on the island and drive through the gate, or append `?race` to the site URL to start there. You race eleven rivals over three laps. The storm gets worse each lap, and on the last one parts of the road fall away.
 
-- Steer with **A** and **D** or the arrow keys, and brake with **S**. On touch, hold the left or right side and use the Boost button. **R** restarts and **Esc** pauses.
-- The course runs through a torii tunnel, a loop around the moon, a run of light rings, a jump between two koi and a neon city.
-- **Sam** and **Pip** are simulated drivers on the same physics. Your best run on this device races you as a ghost.
-- **Copy challenge link** puts your run in the URL. Whoever opens it races your ghost, with no server involved.
+- Drive with **W**, **A**, **S** and **D** or the arrow keys. The kart moves off by itself until you first press **W**.
+- Hold **Space** through a bend to drift. Let go for a boost: the longer the drift, the bigger it is. Tap **Space** in the air for a trick.
+- Crystals fill the boost bar. Hold **Shift** to spend it. **R** restarts and **Esc** pauses.
+- On touch, steer with your left thumb and use the Drift and Boost buttons.
+- Your best run on this device races you as a ghost. **Copy challenge link** puts your run in the URL, so whoever opens it races your ghost with no server involved.
 
-The course is data in `src/world/raceway/course.js` and the physics are in `sim.js`. Both run without Three.js in fixed 60 Hz steps, so a run is just its recorded inputs. Run `node --test tests/raceway.test.mjs` to check them. If you change the course or the physics, change `COURSE` too, because old runs will no longer replay to the same time.
+The course is described in [docs/stormbreak-speedway.md](docs/stormbreak-speedway.md). Run `node --test tests/raceway.test.mjs` to check that every lap can be finished.
 
 #### Leaderboard on Cloudflare Pages
 
@@ -137,7 +138,7 @@ Until then the race works and shows best times from the device. `npm run dev` ke
 
 #### Adding online races later
 
-`src/world/raceway/index.js` treats every opponent as an object with a name, a color and a `pose(tick)` function. `recorded()` builds one from a saved run. A live opponent would provide the same object from inputs received over a WebSocket, for example through a Durable Object. Online play is not built yet.
+Every opponent is the same kart object, advanced by one input per tick. A live opponent would get those inputs over a WebSocket, for example through a Durable Object, instead of from `pilot()`. Online play is not built yet.
 
 ### Godstorm
 

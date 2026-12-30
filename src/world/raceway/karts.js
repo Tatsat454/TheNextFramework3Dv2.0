@@ -194,7 +194,7 @@ export function createKarts(scene,crew,{ghost=null}={}){
     q.setAttribute("paint",new T.InstancedBufferAttribute(paint,4));q.setAttribute("trim",new T.InstancedBufferAttribute(trim,4));
     const m=new T.InstancedMesh(q,skin,count);m.frustumCulled=false;m.castShadow=!ghost;m.receiveShadow=!ghost;m.renderOrder=ghost?4:0;scene.add(m);return m;
   };
-  const hull=mesh(s.chassis,n,1),person=mesh(s.driver,n,1),wheels=mesh(s.wheel,n*4,4);wheels.castShadow=false;
+  const hull=mesh(s.chassis,n,1),person=mesh(s.driver,n,1),wheels=mesh(s.wheel,n*4,4);wheels.castShadow=person.castShadow=false;
   // Exhaust flames, two to a kart, and a soft pool of shade under each.
   const cone=new T.CylinderGeometry(.02,.25,1,10,6,true).rotateX(Math.PI/2).translate(0,0,.5),push=new T.InstancedBufferAttribute(new Float32Array(n*2),1);
   cone.setAttribute("push",push);
