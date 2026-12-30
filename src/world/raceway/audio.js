@@ -49,6 +49,7 @@ export function createAudio(music){
     toggle(){enabled=!enabled;if(enabled) api.unlock();else{api.quiet();swap();}return enabled;},
     leave(){active=false;api.quiet();swap();if(held){held=false;music.resume();}},
     pause(on){if(theme) theme.volume=on?.14:.42;if(on) api.quiet();},
+    hurry(on){if(theme) theme.playbackRate=on?1.07:1;}, // the last lap runs a little faster
     quiet(){if(ctx) for(const g of [engineGain,windGain,rainGain,squealGain,crowdGain]) g.gain.setTargetAtTime(0,ctx.currentTime,.06);},
     drive(r,{rain=0,gust=0,crowd=0}={}){
       if(!live()) return;

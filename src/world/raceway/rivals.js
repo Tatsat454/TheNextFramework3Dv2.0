@@ -130,8 +130,11 @@ export function createPack(){
       if(!r.done){
         advance(r,k.think(r));
         if(r.tick>0 && !r.fall){
-          const lead=distance(r)-mine;
-          const ease=lead>0?-Math.min(.16,lead/1500):Math.min(.1,-lead/1300);
+          // Each rival likes to run a set way ahead of or behind the player,
+          // by ability. The leaders come within reach towards the end.
+          const spot=(k.skill-.945)*3600, close=clamp((LAPS*LENGTH-mine)/LENGTH,.3,1);
+          const lead=distance(r)-mine-(spot>0?spot*close:spot);
+          const ease=lead>0?-Math.min(.2,lead/900):Math.min(.012,-lead/9000);
           r.v+=r.v*ease*(k.skill)/60*1.6;
         }
       }

@@ -131,7 +131,7 @@ function drop(r){
 }
 function rescue(r){
   r.road=r.safeRoad; r.s=r.safeS; r.x=0; r.th=0; r.v=18; r.h=2.6; r.vh=0; r.air=1; r.fall=0; r.stun=0;
-  r.boost=70; r.force=13; r.shield=110; r.steer=0;
+  r.boost=40; r.force=10; r.shield=130; r.steer=0;
   r.events.push("rescue");
 }
 const kick=(r,ticks,force=14)=>{ r.boost=Math.max(r.boost,ticks); r.force=Math.max(r.force,force); };
@@ -245,7 +245,7 @@ export function advance(r,input){
   // ---- Edges
   const side=r.x<0?-1:1, wide=edge(r,road,side), over=r.x*side-wide;
   if(over>-KART){
-    if(!mag && r.h<4 && openEdge(road,side,r.s)){
+    if(!mag && r.h<4 && !r.shield && openEdge(road,side,r.s)){ // a kart just rescued cannot slide straight off again
       if(over>.5 && !flying){ r.h=-.01; r.vh=0; drop(r); return r; }
     }else if(r.h<5){
       const hit=v*n*side;

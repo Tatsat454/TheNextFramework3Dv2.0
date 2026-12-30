@@ -115,15 +115,18 @@
   .race-result{grid-template-columns:1fr;align-content:start}
   .race-final{font-size:92px}
   .race-map{width:112px;top:50px}
-  .race-time{left:auto;right:14px;top:200px;transform:none;text-align:right;font-size:24px}
   .race-keys{font-size:15px}
   .race-start .race-logo{width:min(80vw,330px)}
 }
-@media (max-width:760px) and (pointer:coarse){
+@media (max-width:760px) and (orientation:portrait){
+  .race-time{left:auto;right:14px;top:176px;transform:none;text-align:right;font-size:24px}
+}
+@media (max-width:760px) and (orientation:portrait) and (pointer:coarse){
   .race .race-power{left:16px;top:50px;bottom:auto;transform:none;text-align:left;width:128px}
   .race-steer{width:52%}.race-steer i::after{left:50%!important;right:auto!important;margin-left:-29px}
 }
 @media (max-height:460px){
+  .race-place b{font-size:64px}.race-power{width:170px}.race-speed b{font-size:34px}.race-tank{height:14px;padding:3px}
   .race-start{padding-top:40px}.race-start .race-logo{width:250px}.race-pitch{font-size:15px;margin-bottom:10px!important}.race-keys{margin-top:12px!important}
   .race-map{width:104px;top:44px}
 }
