@@ -165,14 +165,14 @@ let geometry=null;
 const shapes=()=>geometry??={chassis:chassis(),driver:driver(),wheel:wheel()};
 function skinMaterial(){
   return lit({rim:.7,vertexPars:VERTEX,vertexMain:MOVE,pars:"varying vec4 vInk;varying float vHot;",surface:`
-    float close_=length(vW-cameraPosition);if(close_<5.4&&close_<2.6+2.8*hash1(gl_FragCoord.xy*.37)) discard;
+    float close_=length(vW-cameraPosition);if(close_<5.2){ivec2 g_=ivec2(gl_FragCoord.xy)&3;int o_=((g_.x^g_.y)&1)*8+(g_.y&1)*4+(((g_.x^g_.y)>>1)&1)*2+((g_.y>>1)&1);if(close_<2.8+2.4*(float(o_)+.5)/16.) discard;}
     diffuseColor.rgb=vInk.rgb;float gloss=vInk.w<.5?.35:vInk.w<2.5?.75:.05;
     if(vInk.w>2.5&&vInk.w<3.5){glow+=pow(vInk.rgb,vec3(1.4))*mix(1.5,4.5,vHot);diffuseColor.rgb*=.2;}
     wet=gloss*.42;vec3 e_=normalize(cameraPosition-vW),n_=inverseTransformDirection(normal,viewMatrix);
     glow+=vec3(1.9,1.45,1.)*pow(max(dot(reflect(-e_,n_),uSun),0.),70.)*gloss*(1.-.85*uStorm);
     glow+=vInk.rgb*vec3(.42,.36,.62)*.16;`});
 }
-const ghostly=color=>shine({haze:.2,side:T.FrontSide,uniforms:{tone:{value:new T.Color(color)},shown:{value:1}},vertexPars:VERTEX+"varying vec3 vO;",vertexMain:`vec3 moved=position;${MOVE}world=wm*vec4(moved,1.);vO=position;`,
+const ghostly=color=>shine({haze:.2,side:T.FrontSide,uniforms:{tone:{value:new T.Color(color)},shown:{value:1}},vertexPars:VERTEX+"varying vec3 vO;",vertexMain:`${MOVE}world=wm*vec4(moved,1.);vO=position;`,
   pars:"uniform vec3 tone;uniform float shown;varying vec3 vO;",surface:`vec3 e=normalize(cameraPosition-vW),n=normalize(cross(dFdx(vW),dFdy(vW)));float f=pow(1.-abs(dot(e,n)),1.5);
     c=tone*(f*1.1+.10+.35*smoothstep(.9,1.,fract(vO.y*2.4-uT*.7)))*shown;`});
 

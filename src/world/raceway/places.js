@@ -308,7 +308,7 @@ function tunnel(w){
     vec2 q=vec2(k*20.,s*.32);
     float bands=smoothstep(.90,1.,fract(s/22.-uT*1.5)),helix=smoothstep(.80,1.,fract(k*2.+s*.021-uT*.55)),thin=smoothstep(.95,1.,fract(k*6.-s*.034+uT*.3));
     vec2 g=fract(vec2(k*20.,s/4.))-.5;float grid=smoothstep(.455,.5,max(abs(g.x),abs(g.y)));
-    float cell=hash1(floor(vec2(k*20.,s/4.))+floor(uT*3.)*.37),panel_=step(.955,cell);
+    vec2 h_=vec2(k*60.,s/1.3);float cell=hash1(floor(h_)+floor(uT*3.)*.37),panel_=step(.93,cell)*step(max(abs(fract(h_.x)-.5),abs(fract(h_.y)-.5)),.40);
     vec3 v1=vec3(.52,.12,1.5),v2=vec3(.10,.95,1.5),v3=vec3(1.5,.16,.95);
     float away=smoothstep(3.,14.,length(vW-cameraPosition));
     c=(mix(v1,v2,helix)*(helix*.9+.02)+v3*thin*.8+v1*grid*.30+v2*bands*1.1+mix(v2,v3,fract(cell*9.))*panel_*.45)*mix(.75,1.3,uStorm);

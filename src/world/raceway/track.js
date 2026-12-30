@@ -228,7 +228,7 @@ export { main, branches };
 export const LENGTH=main.n;
 
 // The main road widens for each fork and merge so both ways are plain to see.
-const FLARE=46;
+const FLARE=46, FORK=88;
 for(const b of branches){
   const grow=(at,reach,edge,sign)=>{
     const w=sign<0?main.wl:main.wr;
@@ -237,7 +237,7 @@ for(const b of branches){
       w[s]=Math.max(w[s],mix(w[s],edge,smooth(1-i/reach)));
     }
   };
-  grow(b.from,FLARE,Math.abs(b.out)+LANE,b.side);
+  grow(b.from,FORK,Math.abs(b.out)+LANE,b.side);
   const w=b.joinSide<0?main.wl:main.wr;
   for(let i=0;i<=FLARE;i++){ const s=(b.to+i)%LENGTH; w[s]=Math.max(w[s],mix(Math.abs(b.back)+LANE,w[s],smooth(i/FLARE))); }
 }
@@ -298,7 +298,7 @@ export const FISTS=[["court",9,-3.6],["court",22,3.6],["hall",10,3.8],["hall",20
   .map(([m,o,x],i)=>({s:at(m,o),x,half:2.7,phase:i*97}));
 // Pieces of road that fall away on the last lap. The other side always holds.
 export const COLLAPSE=[
-  {from:at("h3",38),to:at("h3",80),x0:2.2,x1:99},
+  {from:at("h3",38),to:at("h3",80),x0:3.4,x1:99},
   {from:at("bridge",34),to:at("bridge",74),x0:-99,x1:-2},
   {from:at("break-end",50),to:at("break-end",80),x0:2,x1:99},
   {from:at("inner-join",30),to:at("inner-join",64),x0:-99,x1:-2}

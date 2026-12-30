@@ -29,7 +29,8 @@ const LINES=ROADS.map(road=>{
 });
 const read=(row,road,s)=>row[road.closed?((Math.round(s)%road.n)+road.n)%road.n:clamp(Math.round(s),0,road.n-1)];
 
-export function pilot(index=0){
+// `only` sends the driver down one shortcut at every chance and past the others.
+export function pilot(index=0,only=0){
   const who=RIVALS[index%RIVALS.length];
   let hop=0, plan={};
   const chance=(k,lap)=>{ const n=sin(index*12.9898+k*78.233+lap*37.719)*43758.5; return n-Math.floor(n); };
@@ -45,13 +46,15 @@ export function pilot(index=0){
       const lim=w(s+reach); target=clamp(target,-lim,lim);
     }
     if(!r.road){
+      let turnOff=0; // where the chosen shortcut leaves
       // Shortcuts, when the nerve and the tank allow.
       for(let k=1;k<ROADS.length;k++){
         const b=ROADS[k], gap=b.from-s;
         if(gap>-2 && gap<120){
           const key=k+":"+r.lap;
-          plan[key]??=forkOpen(r,k) && chance(k,r.lap)<who.bold*(k===PASSAGE?(r.lap===LAPS?.6:.25):.55) && (k!==1 || r.tank>.3);
-          target=plan[key]?b.out*(gap<70?1:.6):clamp(target,b.side<0?-4:-9,b.side>0?4:9);
+          plan[key]??=only?k===only&&forkOpen(r,k):forkOpen(r,k) && chance(k,r.lap)<who.bold*(k===PASSAGE?(r.lap===LAPS?.8:.4):.55) && (k!==1 || r.tank>.3);
+          target=plan[key]?b.out:clamp(target,b.side<0?-4:-9,b.side>0?4:9);
+          if(plan[key]) turnOff=b.from-1;
         }
         if(s>b.to-30 && s<b.to+20) target=clamp(target,-7,7);
       }
@@ -69,7 +72,7 @@ export function pilot(index=0){
         const b=r.bolt;
         if(b.hit>r.tick && Math.abs(target-b.x)<4.6 && b.s>s) target=b.x>0?b.x-5.4:b.x+5.4;
       }
-      const room=side=>Math.min(read(side,main,s),read(side,main,s+v*.35))-2.1;
+      const room=side=>Math.min(read(side,main,s),read(side,main,turnOff>s?Math.min(turnOff,s+v*.35):s+v*.35))-2.1;
       target=clamp(target,-room(main.wl),room(main.wr));
     }else target=clamp(target,-3.4,3.4);
     // Aim, then add what the corner itself needs.
@@ -102,8 +105,8 @@ export function pilot(index=0){
 }
 
 // Drives a whole race alone. Used by the tests and to check every road is open.
-export function soloRun(index=0,limit=60*60*9){
-  const r=racer(), think=pilot(index), inputs=[], log=[];
+export function soloRun(index=0,only=0,limit=60*60*9){
+  const r=racer(), think=pilot(index,only), inputs=[], log=[];
   while(!r.done && inputs.length<limit){
     const input=think(r);
     inputs.push(input);

@@ -1,72 +1,178 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { course, HALF_WIDTH } from "../src/world/raceway/course.js";
-import { racer, advance, packInput, encode, decode, replay, drive, PILOTS, clock, cleanName, challengeHash, readChallenge, MAX_TICKS } from "../src/world/raceway/sim.js";
+import { ROADS, LENGTH, LAPS, main, branches, GATES, SECTIONS, COLLAPSE, CHASM, FISTS, PADS, CRYSTALS, sectionAt } from "../src/world/raceway/track.js";
+import { racer, advance, packInput, encode, decode, replay, clock, cleanName, challengeHash, readChallenge, distance, fist, gust, gustComing, collapsed, forkOpen, MAX_TICKS, MAX_RUN, COLLAPSE_WARNING, RIDER } from "../src/world/raceway/sim.js";
+import { RIVALS, soloRun, createPack, pilot } from "../src/world/raceway/rivals.js";
 import { onRequestGet, onRequestPost } from "../functions/api/race.js";
 import { localD1 } from "../scripts/localD1.mjs";
 import { createTerrain } from "../src/world/terrain.js";
 import { AREAS, RACE_GATE } from "../src/world/layout.js";
 import { createIslandLife } from "../src/world/islandLife.js";
 
-const sam=drive(PILOTS.sam), pip=drive(PILOTS.pip);
+const solo=RIVALS.map((_,i)=>soloRun(i));
+const [quick,slow]=[solo[0],solo[5]].map(({inputs})=>encode(inputs));
 const origin="https://example.test";
 const post=(body,env,site=origin)=>onRequestPost({env,request:new Request(origin+"/api/race",{
   method:"POST",headers:{Origin:site},body:typeof body==="string"?body:JSON.stringify(body)})});
+const hop=(r,a,b)=>Math.hypot(r.px[a]-r.px[b],r.py[a]-r.py[b],r.pz[a]-r.pz[b]);
 
-test("the course closes smoothly and never crosses itself at road height",()=>{
-  const {pos,up,count,length}=course;
-  assert.ok(length>2500 && length<3600);
-  const gap=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-  for(let i=0;i<count;i++){
-    assert.ok(gap(pos[i],pos[(i+1)%count])<2.2,"seam at "+i*2);
-    assert.ok(gap(up[i],up[(i+1)%count])<.1,"the road twists too fast at "+i*2);
-    for(let j=i+15;j<count;j+=2) if(count-j+i>15) assert.ok(gap(pos[i],pos[j])>HALF_WIDTH*2+2,`${i*2} meets ${j*2}`);
-  }
-  assert.ok(up.some(u=>u[1]<-.95),"the loop turns fully upside down");
-});
-
-test("the ribbon stays on the road and can be followed at speed",()=>{
-  course.line.forEach((x,i)=>{
-    assert.ok(Math.abs(x)<HALF_WIDTH-1.8);
-    const slope=Math.abs(course.line[(i+1)%course.count]-x)/2;
-    assert.ok(slope*70<13,"unreachable ribbon at "+i*2);
-  });
-});
-
-test("every kart clears the gap, even on the brakes",()=>{
-  for(const input of [packInput(0,false,false),packInput(0,true,false),packInput(1,true,false)]){
-    const r=racer();
-    while(!r.done && r.tick<MAX_TICKS){
-      const {s,h}=r;
-      advance(r,input);
-      if(h>0 && r.h===0) assert.ok(r.s>course.marks.gap[1],"landed in the gap at "+s);
+test("every road is one smooth ribbon and the lap closes",()=>{
+  for(const r of ROADS){
+    for(let i=0;i<r.n-(r.closed?0:1);i++){
+      const j=(i+1)%r.n, facing=r.tx[i]*r.tx[j]+r.ty[i]*r.ty[j]+r.tz[i]*r.tz[j], level=r.ux[i]*r.ux[j]+r.uy[i]*r.uy[j]+r.uz[i]*r.uz[j];
+      assert.ok(Math.abs(hop(r,i,j)-1)<.12,`${r.id} jumps ${hop(r,i,j)} m at ${i}`);
+      assert.ok(facing>.99 && level>.985,`${r.id} kinks at ${i}`);
     }
-    assert.ok(r.done);
+  }
+  assert.ok(LENGTH>4000);
+});
+
+test("the course climbs, crosses over itself, turns back and rolls upside down",()=>{
+  const heights=[...main.py];
+  assert.ok(Math.max(...heights)-Math.min(...heights)>80,"at least 80 m between top and bottom");
+  assert.ok(Math.min(...main.uy)<-.9,"the corkscrew goes fully over");
+  let over=0;
+  for(let i=0;i<main.n;i+=4) for(let j=i+60;j<main.n;j+=4){
+    if(main.n-j+i<60) continue;
+    const flat=Math.hypot(main.px[i]-main.px[j],main.pz[i]-main.pz[j]), rise=Math.abs(main.py[i]-main.py[j]);
+    if(flat<4) over++;
+    if(flat<9) assert.ok(rise>7,`no headroom where ${i} meets ${j}: ${rise}`);
+  }
+  assert.ok(over>5);
+  // Bends that swing the kart through 150 degrees or more within 110 m.
+  let turned=0,hairpins=0,since=0;
+  for(let i=0;i<main.n;i++){
+    turned=0;for(let k=0;k<110;k++) turned+=main.turn[(i+k)%main.n];
+    if(Math.abs(turned)>2.6 && i-since>110){hairpins++;since=i;}
+  }
+  assert.ok(hairpins>=6,hairpins+" hairpins");
+});
+
+test("six sections in order, four ways to cut a corner",()=>{
+  assert.equal(SECTIONS.length,6);
+  SECTIONS.forEach((q,i)=>assert.equal(sectionAt(q.from+5),i));
+  assert.equal(branches.length,4);
+  for(const b of branches){
+    assert.ok(b.from<b.to && b.n<b.to-b.from,`${b.name} is not shorter`);
+    assert.ok(hop({px:[b.px[0],main.px[b.from]],py:[b.py[0],main.py[b.from]],pz:[b.pz[0],main.pz[b.from]]},0,1)<20,`${b.name} starts away from the road`);
+  }
+  assert.equal(forkOpen({lap:1},RIDER),false);
+  assert.equal(forkOpen({lap:2},RIDER),true);
+});
+
+test("there is always a way through, even with every weak road gone",()=>{
+  const r=racer();r.lap=LAPS;r.tick=5000;r.crumble.fill(1);
+  COLLAPSE.forEach((_,i)=>assert.ok(collapsed(r,i)));
+  for(let s=0;s<LENGTH;s++){
+    if(main.gaps.some(([a,b])=>s>a-2&&s<b+2)) continue; // jumps are checked by driving them
+    let from=-main.wl[s],to=main.wr[s];
+    for(const c of COLLAPSE) if(s>=c.from&&s<=c.to){ if(c.x0<-50) from=Math.max(from,c.x1); else to=Math.min(to,c.x0); }
+    if(s>=CHASM.from&&s<=CHASM.to) to=CHASM.ledge;
+    assert.ok(to-from>2.6,`only ${to-from} m of road at ${s}`);
+  }
+  const holes=COLLAPSE.map(c=>[c.from,c.to]);
+  for(const f of FISTS) assert.ok(f.half*2<main.wl[f.s]+main.wr[f.s]-4 && !holes.some(([a,b])=>f.s>a&&f.s<b),"room beside the ram at "+f.s);
+  for(const p of [...PADS,...CRYSTALS]) assert.ok(p.s>=0 && p.s<ROADS[p.road].n && Math.abs(p.x)<Math.max(ROADS[p.road].wl[p.s],ROADS[p.road].wr[p.s]));
+});
+
+test("all eleven rivals finish three laps",()=>{
+  solo.forEach(({r,log},i)=>{
+    assert.ok(r.done,RIVALS[i].name+" never finished");
+    assert.ok(r.time>200000&&r.time<330000,clock(r.time));
+    assert.ok(log.filter(([e])=>e==="fall").length<=2,RIVALS[i].name+" keeps falling");
+  });
+  assert.ok(new Set(solo.flatMap(({log})=>log.filter(([e])=>e==="branch").map(e=>e[4]))).size>=3,"rivals should vary their routes");
+});
+
+test("every shortcut can be driven from end to end, lap after lap",()=>{
+  for(let k=1;k<ROADS.length;k++){
+    const {r,log}=soloRun(0,k),laps=k===RIDER?LAPS-1:LAPS;
+    assert.ok(r.done,ROADS[k].name+" strands the kart");
+    assert.equal(log.filter(([e])=>e==="merge").length,laps,ROADS[k].name+" does not lead back");
+    assert.ok(log.filter(([e,,,,road])=>e==="fall"&&road===k).length===0,ROADS[k].name+" drops the kart");
   }
 });
 
-test("holding the light is faster than ignoring it",()=>{
-  const lazy=racer();
-  while(!lazy.done) advance(lazy,packInput(0,false,false));
-  const [a,b]=[replay(sam),replay(pip)];
-  assert.ok(a.time<b.time && b.time<lazy.time);
-  assert.ok(a.time>45000 && b.time<70000);
-  assert.equal(a.splits.length,course.gates.length);
+test("a slow, clumsy driver still gets home",()=>{
+  // Sees the road a fifth of a second late and only ever presses a key fully or not at all.
+  const r=racer(),seen=[];let falls=0;
+  while(!r.done && r.tick<MAX_TICKS){
+    const road=ROADS[r.road],read=d=>road.turn[road.closed?(Math.floor(r.s+d)+road.n)%road.n:Math.min(road.n-1,Math.max(0,Math.floor(r.s+d)))];
+    const look=8+r.v*.55;let bend=-r.th,to=0;
+    for(let d=0;d<look;d+=4) bend+=read(d)*4;
+    if(!r.road&&r.lap>1&&r.s>CHASM.from-60&&r.s<CHASM.to) to=-8;
+    if(!r.road&&r.lap===LAPS) for(const c of COLLAPSE) if(r.s>c.from-90&&r.s<c.to) to=c.x0>-50?-5:5;
+    seen.push(bend*.8+(to-r.x)/look);
+    const late=seen[seen.length-13]??0;
+    advance(r,packInput(late>.12?1:late<-.12?-1:0,{gas:true}));
+    if(r.events.includes("fall")) falls++;
+  }
+  assert.ok(r.done);
+  assert.ok(falls<=10,falls+" falls");
+});
+
+test("a lap only counts when every gate was passed in order",()=>{
+  const think=pilot(0),r=racer();
+  while(r.gate!==3) advance(r,think(r));
+  assert.equal(r.lap,1);
+  // Drop the kart just before the line, as if it had found a way round the rest.
+  r.s=LENGTH-40;r.x=0;r.th=0;r.road=0;
+  const before=r.splits.length;
+  for(let i=0;i<150;i++) advance(r,think(r));
+  assert.equal(r.lap,1,"the lap must not count");
+  assert.equal(r.splits.length,before);
+  assert.equal(r.done,false);
+  // Driving backwards over the line does not count either.
+  const back=racer();
+  for(let i=0;i<900;i++) advance(back,packInput(0,{brake:true}));
+  assert.equal(back.lap,1);
+});
+
+test("every hazard gives warning before it can hurt",()=>{
+  for(const f of FISTS){
+    assert.equal(fist(f,3000,1).down,0,"rams rest on lap one");
+    for(let t=1;t<2000;t++) if(fist(f,t,2).down>0&&fist(f,t-1,2).down===0) for(let k=2;k<50;k++) assert.ok(fist(f,t-k,2).shake,"no shake before the ram falls");
+  }
+  assert.ok(COLLAPSE_WARNING>=60);
+  for(let t=1;t<6000;t++) if(gust(t,2)&&!gust(t-1,2)) for(let k=2;k<60;k++) assert.equal(gustComing(t-k,2),Math.sign(gust(t,2)));
+  assert.equal(gust(3000,1),0,"no wind on lap one");
+  let strikes=0;
+  for(const {inputs} of solo.slice(0,4)){
+    const r=racer();
+    for(const input of inputs){
+      const was=r.bolt.hit;advance(r,input);
+      if(r.bolt.hit!==was&&r.bolt.hit>r.tick){ strikes++;assert.ok(r.lap>1);assert.ok(r.bolt.hit-r.tick>=45,"lightning after "+(r.bolt.hit-r.tick)); }
+    }
+  }
+  assert.ok(strikes>4);
+});
+
+test("the pack races the player without ever touching the player's run",()=>{
+  const {pack,step}=createPack(),think=pilot(3),me=racer(),alone=racer(),again=pilot(3);
+  for(let i=0;i<6000;i++){
+    const input=think(me);advance(me,input);step(me);
+    advance(alone,again(alone));
+  }
+  assert.deepEqual([me.s,me.x,me.v,me.lap],[alone.s,alone.x,alone.v,alone.lap]);
+  assert.equal(new Set(pack.map(k=>k.name)).size,11);
+  for(const k of pack) assert.ok(Math.abs(distance(k.r)-distance(me))<900,k.name+" lost touch");
 });
 
 test("runs survive recording exactly, and broken ones are refused",()=>{
-  const inputs=decode(sam);
-  assert.equal(encode(inputs),sam);
-  assert.equal(replay(sam).time,replay(encode(inputs)).time);
-  assert.ok(sam.length<2500,"short enough for a link");
-  for(const bad of [null,"","A","!!","H".repeat(17000),sam.slice(0,sam.length>>1),"H/"+sam,"H"+"_".repeat(9)]) assert.equal(replay(bad),null);
+  for(const {r,inputs} of solo){
+    const text=encode(inputs);
+    assert.deepEqual(decode(text),inputs);
+    assert.ok(text.length<MAX_RUN/2);
+    assert.equal(replay(text).time,r.time);
+  }
+  for(const bad of [null,"","A","!!","H".repeat(MAX_RUN+1),quick.slice(0,quick.length>>1),"H/"+quick,"H"+"_".repeat(9)]) assert.equal(replay(bad),null);
 });
 
 test("challenge links carry a verified run and a safe name",()=>{
-  const friend=readChallenge(challengeHash("Zoë <b>",sam));
+  const friend=readChallenge(challengeHash("Zoë <b>",quick));
   assert.equal(friend.name,"Zoë b");
-  assert.equal(friend.time,replay(sam).time);
-  assert.equal(readChallenge("#race=old&run="+sam),null);
+  assert.equal(friend.time,replay(quick).time);
+  assert.equal(readChallenge("#race=old&run="+quick),null);
   assert.equal(readChallenge(""),null);
   assert.equal(cleanName("  a\u0000\n  very long name indeed "),"a very long na");
   assert.equal(clock(51540),"0:51.54");
@@ -75,23 +181,23 @@ test("challenge links carry a verified run and a safe name",()=>{
 test("the board times runs itself, ranks them and refuses copies",async()=>{
   const env={RACE_DB:await localD1()};
   assert.deepEqual(await onRequestGet({env}).then(r=>r.json()),{ready:true,top:[],leader:null});
-  const slow=await post({name:"Pip",run:pip},env).then(r=>r.json());
-  assert.equal(slow.rank,1);
-  const fast=await post({name:"Sam",run:sam,time:1},env).then(r=>r.json());
-  assert.deepEqual([fast.saved,fast.rank,fast.time],[true,1,replay(sam).time]);
-  assert.equal((await post({name:"Thief",run:sam},env)).status,409);
+  const second=await post({name:"Kiki",run:slow},env).then(r=>r.json());
+  assert.equal(second.rank,1);
+  const first=await post({name:"Sam",run:quick,time:1},env).then(r=>r.json());
+  assert.deepEqual([first.saved,first.rank,first.time],[true,1,replay(quick).time]);
+  assert.equal((await post({name:"Thief",run:quick},env)).status,409);
   const board=await onRequestGet({env}).then(r=>r.json());
-  assert.deepEqual(board.top.map(r=>r.name),["Sam","Pip"]);
-  assert.equal(board.leader.run,sam);
+  assert.deepEqual(board.top.map(r=>r.name),["Sam","Kiki"]);
+  assert.equal(board.leader.run,quick);
 });
 
 test("the board fails closed",async()=>{
   assert.deepEqual(await onRequestGet({env:{}}).then(r=>r.json()),{ready:false});
-  assert.equal((await post({name:"Sam",run:sam},{})).status,503);
+  assert.equal((await post({name:"Sam",run:quick},{})).status,503);
   const env={RACE_DB:await localD1()};
-  assert.equal((await post({name:"Sam",run:sam},env,"https://elsewhere.test")).status,403);
-  for(const bad of ["???","null",{name:"",run:sam},{name:"<>",run:sam},{name:"Sam"},{name:"Sam",run:"HA"}]) assert.equal((await post(bad,env)).status,400);
-  assert.equal((await post("x".repeat(18000),env)).status,413);
+  assert.equal((await post({name:"Sam",run:quick},env,"https://elsewhere.test")).status,403);
+  for(const bad of ["???","null",{name:"",run:quick},{name:"<>",run:quick},{name:"Sam"},{name:"Sam",run:"HA"}]) assert.equal((await post(bad,env)).status,400);
+  assert.equal((await post("x".repeat(MAX_RUN+2000),env)).status,413);
 });
 
 test("the race gate stands on level, dry ground beside Market Row",()=>{

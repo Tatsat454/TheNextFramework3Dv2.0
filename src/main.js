@@ -334,7 +334,7 @@ function enterPost(){
 }
 // The race world loads when a visitor gets near its gate, not with the island.
 let race = null, raceLoading = null;
-const loadRace = () => raceLoading ??= Promise.all([import("./world/raceway/index.js"), document.fonts?.load('40px "Dela Gothic One"').catch(()=>{})])
+const loadRace = () => raceLoading ??= Promise.all([import("./world/raceway/index.js"), document.fonts?.load('italic 800 40px Kanit').catch(()=>{})])
   .then(([{ createRaceway }]) => race = createRaceway({
     renderer, music, clearKeys, follow,
     onLeave() {

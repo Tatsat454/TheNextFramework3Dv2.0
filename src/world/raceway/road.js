@@ -38,7 +38,7 @@ export function roadMaterial(uniforms){
     vertexPars:"attribute vec4 way;varying vec4 vWay;varying float vPart;attribute float part;",vertexMain:"vWay=way;vPart=part;",
     pars:`uniform sampler2D paved,stone,panel;varying vec4 vWay;varying float vPart;${TRIPLANAR}
       ${colorArray("edgeTint",EDGE.map(c=>[c.r,c.g,c.b]))}
-      ${colorArray("roadTint",[[.170,.175,.215],[.235,.215,.215],[.34,.32,.30],[.150,.175,.225],[.195,.220,.230],[.095,.085,.155]])}
+      ${colorArray("roadTint",[[.170,.175,.215],[.235,.215,.215],[.34,.32,.30],[.150,.175,.225],[.195,.220,.230],[.150,.135,.215]])}
       ${floatArray("pavedness",[0,.35,1,0,.55,0])}
       ${floatArray("metal",[.35,0,0,1,0,1])}
       float line(float d,float w){float a=fwidth(d);return 1.-smoothstep(w-a,w+a,abs(d));}`,

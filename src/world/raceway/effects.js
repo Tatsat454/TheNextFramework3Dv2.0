@@ -20,7 +20,7 @@ export function createSparks(scene,count=1100){
     pars:"uniform sampler2D puff;varying vec4 vTone;varying vec2 vK;",
     surface:`vec2 q=vUv*2.-1.;float r=length(q),k=vK.x;c=vTone.rgb;a=0.;
       if(vK.y<.5){float e=(1.-abs(q.x))*(1.-abs(q.y));c*=e*(1.-k)*1.6;}
-      else if(vK.y<1.5){float l=texture2D(puff,(vUv*.94+.03)*.5).r;a=smoothstep(.1,.75,l)*(1.-k)*(1.-k)*.5*smoothstep(.6,3.,length(vW-cameraPosition));c=mix(c,skyColor(vec3(0.,.4,.6))*1.2,.45)*(.6+.6*l)*a;}
+      else if(vK.y<1.5){float l=texture2D(puff,(vUv*.94+.03)*.5).r;a=smoothstep(.1,.75,l)*(1.-k)*(1.-k)*.5*smoothstep(1.,.35,r)*smoothstep(1.5,7.,length(vW-cameraPosition));c=mix(c,skyColor(vec3(0.,.4,.6))*1.2,.45)*(.6+.6*l)*a;}
       else if(vK.y<2.5){float w=smoothstep(.30,.0,abs(r-.82)-.02)*step(r,1.);c*=w*w*(1.-k)*(1.-k)*2.;}
       else{float e=max(0.,1.-r);float star=max(0.,1.-abs(q.x*q.y)*22.)*e;c*=(star+e*e*.8)*1.8;}
       if(max(c.r,max(c.g,c.b))<.004&&a<.004)discard;`});
@@ -70,14 +70,14 @@ export function createRibbons(scene,length=34){
 
 // Streaks fixed to the camera. They only show at boost pace.
 export function createRush(camera,count=80){
-  const g=new T.PlaneGeometry(.022,1).rotateX(-Math.PI/2),seed=new Float32Array(count*3).map(()=>Math.random());
+  const g=new T.PlaneGeometry(.016,1).rotateX(-Math.PI/2),seed=new Float32Array(count*3).map(()=>Math.random());
   g.setAttribute("seed",new T.InstancedBufferAttribute(seed,3));
   const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,blending:T.AdditiveBlending,side:T.DoubleSide,uniforms:{t:{value:0},power:{value:0}},
     vertexShader:`attribute vec3 seed;uniform float t,power;varying float a;void main(){
       float ang=seed.x*6.2832,r=2.8+seed.y*3.6,z=fract(seed.z+t*(1.5+seed.y));
       vec3 q=vec3(cos(ang)*r+position.x*(1.+2.*power),sin(ang)*r*.8+position.y,mix(-34.,2.,z)+position.z*(3.+8.*power));
       a=smoothstep(0.,.3,z)*(1.-smoothstep(.8,1.,z));gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);}`,
-    fragmentShader:"uniform float power;varying float a;void main(){gl_FragColor=vec4(vec3(.8,1.05,1.5)*a*power*.7,1.);}"});
+    fragmentShader:"uniform float power;varying float a;void main(){gl_FragColor=vec4(vec3(.8,1.05,1.5)*a*power*.36,1.);}"});
   const mesh=new T.InstancedMesh(g,mat,count);mesh.frustumCulled=false;mesh.renderOrder=9;camera.add(mesh);
   return {update(dt,power){mat.uniforms.t.value+=dt;mat.uniforms.power.value+=(power-mat.uniforms.power.value)*Math.min(1,dt*7);mesh.visible=mat.uniforms.power.value>.02;}};
 }
