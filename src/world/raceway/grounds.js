@@ -15,21 +15,22 @@ export const toGate=(x,z)=>{const dx=x-RACE_GATE.x,dz=z-RACE_GATE.z;return {x:dx
 export const toWorld=(x,z)=>({x:RACE_GATE.x+x*cos+z*sin,z:RACE_GATE.z-x*sin+z*cos});
 
 export const STONE="#a99bbb", STONE_LIGHT="#b9acc9", SHADE="#7f6d98", GOLD="#eda63a", VOLT="#ffd52e", SKY="#5fe6ff", VIOLET="#a86bff", INK="#2c1766", PALE="#ece6f8", BANNER="#4a2a9c";
-export const LIT=2, CLOTH=3;
+export const LIT=2, CLOTH=3, EMBLEM=4;
 
-// One material for all masonry: 0 plain, LIT glows, CLOTH moves in the wind.
+// One material for all masonry: 0 plain, LIT glows, CLOTH moves in the wind and
+// an EMBLEM does both, so that it stays on its cloth.
 let shade;
 export const masonry=()=>shade??=createStylizedMaterial({
   vertexPars:"attribute vec4 pigment; varying vec4 vInk;",
   vertexMain:`vInk=pigment;
     if(pigment.a>2.5) transformed+=vec3(.10,.03,.16)*sin(uTime*2.6+position.x*.7+position.z*.9-position.y*1.6);`,
   fragmentPars:"varying vec4 vInk;",
-  fragmentMain:"outColor=vInk.a>1.5&&vInk.a<2.5 ? vInk.rgb*(.82+.42*uNight) : stylize(vInk.rgb,normal,vWorldPosition,0.,shadowMask);"
+  fragmentMain:"outColor=(vInk.a>1.5&&vInk.a<2.5)||vInk.a>3.5 ? vInk.rgb*(.82+.42*uNight) : stylize(vInk.rgb,normal,vWorldPosition,0.,shadowMask);"
 });
 
 const BOLT=new T.Shape([[.30,1],[-.52,-.14],[-.06,-.14],[-.30,-1],[.52,.22],[.08,.22]].map(q=>new T.Vector2(...q)));
-function bolt(a,x,y,z,size,yaw=0,tint=VOLT){
-  a.add(new T.ExtrudeGeometry(BOLT,{depth:.10,bevelEnabled:false}).translate(0,0,-.05).scale(size,size,1),tint,LIT,x,y,z,yaw);
+function bolt(a,x,y,z,size,yaw=0,tint=VOLT,kind=LIT,depth=.10){
+  a.add(new T.ExtrudeGeometry(BOLT,{depth,bevelEnabled:false}).translate(0,0,-depth/2).scale(size,size,1),tint,kind,x,y,z,yaw);
 }
 
 // ---- Floor ------------------------------------------------------------------
@@ -284,7 +285,7 @@ export function createRaceGrounds({group,terrain,colliders,crystals}){
     a.box(x,13,z,1.3,.3,1.3,GOLD,0);a.add(new T.OctahedronGeometry(.62),SKY,LIT,x,14.1,z);
     a.box(x+s*1.45,11.9,z,2.3,.18,.18,GOLD,0);
     for(let i=0;i<6;i++) a.box(x+s*1.5,11.3-i*1.05,z,1.9-(i===5?.7:0),1.06,.07,i%2?BANNER:"#54319f",CLOTH);
-    bolt(a,x+s*1.5,8.75,z+.2,1.5);bolt(a,x+s*1.5,8.75,z-.2,1.5);
+    bolt(a,x+s*1.5,8.75,z,1.5,0,VOLT,EMBLEM,.36);
   }
   const built=a.finish(group,"Raceway arena");built.castShadow=built.receiveShadow=true;
 
@@ -299,7 +300,7 @@ export function createRaceGrounds({group,terrain,colliders,crystals}){
       const x=p.x+nx*s*6.1,z=p.z+nz*s*6.1,h=terrain.heightAt(x,z);if(h<2) continue;
       lane.box(x,h+.25,z,.8,.9,.8,STONE,0,yaw);lane.box(x,h+2.7,z,.17,5,.17,GOLD,0,yaw);lane.add(new T.OctahedronGeometry(.2),SKY,LIT,x,h+5.4,z);
       const ox=nx*s*.72,oz=nz*s*.72;for(let k=0;k<3;k++) lane.box(x+ox,h+4.6-k*.72,z+oz,1.2-(k===2?.45:0),.73,.05,n%2?BANNER:"#e8a12e",CLOTH,yaw);
-      bolt(lane,x+ox,h+3.95,z+oz,.66,yaw,n%2?VOLT:PALE);colliders.push({x,z,radius:.45});
+      bolt(lane,x+ox,h+3.95,z+oz,.66,yaw,n%2?VOLT:PALE,EMBLEM,.18);colliders.push({x,z,radius:.45});
     }
   }
   const pennants=lane.finish(away,"Raceway pennants");pennants.castShadow=true;
