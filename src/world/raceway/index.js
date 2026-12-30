@@ -12,6 +12,7 @@ import { makeFrame, frame, onRoad } from "./road.js";
 import { createHud, ordinal } from "./hud.js";
 import { createAudio } from "./audio.js";
 import { fetchBoard, submitRun, personalBest, saveBest, saveName, savedName } from "./board.js";
+import { poster } from "./poster.js";
 
 const lerp=(a,b,k)=>a+(b-a)*k, GHOST="#8df5ff";
 // What a kart looked like a tick ago, for drawing between ticks.
@@ -119,7 +120,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
   function start(){
     if(!active||!karts) return;
     audio.unlock();hud.sound(audio.audible);reset();best=personalBest();
-    keys.clear();touchBoost=touchDrift=false;manual=false;hud.clear();audio.hurry(false);setPaused(false);
+    keys.clear();touchBoost=touchDrift=false;manual=false;hud.clear();setPaused(false);
     // One ghost at most: a friend's challenge first, then your own best, then the board's leader.
     const who=friend?{name:friend.name,run:friend.run}:best?{name:"Your best",run:best.run}:board?.leader?{name:board.leader.name,run:board.leader.run}:null;
     ghost=null;spirit?.dispose();spirit=null;
@@ -136,7 +137,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
   function setPaused(v){paused=v;hud.paused(v);audio.pause(v);if(v){keys.clear();touchBoost=touchDrift=false;}else document.activeElement?.blur();}
   function leave(){
     if(!active) return;
-    active=false;paused=false;visit++;audio.hurry(false);audio.leave();keys.clear();clearKeys();hud.root.hidden=true;hud.clear();
+    active=false;paused=false;visit++;audio.leave();keys.clear();clearKeys();hud.root.hidden=true;hud.clear();
     document.body.classList.remove("racing");renderer.setRenderTarget(null);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);
     if(friend){friend=null;history.replaceState(null,"",location.pathname+location.search);}
     onLeave();
@@ -148,7 +149,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
   async function finish(){
     const run=encode(inputs),previous=best,time=me.time,id=round,out=pack.pack.map(k=>({name:k.name,color:k.color,time:k.time,r:k.time?null:copy(k.r)}));
     hud.clear();live(time);
-    phase="finish";auto={r:me,think:pilot(2)};coast(me);rig.begin();audio.quiet();audio.hurry(false);audio.cue("finish");cheer=1;
+    phase="finish";auto={r:me,think:pilot(2)};coast(me);rig.begin();audio.quiet();audio.cue("finish");cheer=1;
     // Everyone still out there drives the rest of their race now, a slice per frame, so the order is real.
     for(const k of out) if(k.r){
       const think=pilot(RIVALS.findIndex(q=>q.name===k.name));
@@ -277,7 +278,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
       if(me.tick===0){hud.call("Go",.9,"big");audio.cue("go");world.lamps.forEach(l=>l.material.color.setRGB(.4,5,1.4));cheer=1;}
     }
     for(const e of me.events){
-      if(e==="lap"&&!me.done){cheer=1;const last=me.lap===LAPS;audio.cue(last?"final":"lap");if(last) audio.hurry(true);hud.call(last?"Final lap":`Lap ${me.lap}`,1.8,"big");}
+      if(e==="lap"&&!me.done){cheer=1;const last=me.lap===LAPS;audio.cue(last?"final":"lap");hud.call(last?"Final lap":`Lap ${me.lap}`,1.8,"big");}
       if((e==="gate"||e==="lap")&&ghost){const t=ghost.marks[ghost.passed++];if(t!==undefined&&e==="gate"&&ghost.passed%4===2){const d=(me.tick-t)/60;hud.call(`${d<=0?"−":"+"}${Math.abs(d).toFixed(2)} ${ghost.name}`,1.3,d<=0?"good":"bad");}}
       if(e==="crumble") audio.cue("crumble");
     }
@@ -352,14 +353,14 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
 
   // The island gate looks into the real course once it has been built.
   const inside=new T.Matrix4(),seen=new T.Matrix4(),peek=new T.PerspectiveCamera(),up=new T.Vector3(0,1,0),TIP=new T.Matrix4().makeRotationX(.23);let turn=0; // tipped back, so the sky shows from the island's high camera
-  function preview(from,gate,buffer,dt){
+  function preview(from,gate,buffer,dt,near){
     if(!world||!karts||active) return false;
     if(turn++%3) return true;
     frame(ROADS[0],LENGTH-52,f);inside.makeBasis(a.copy(f.t).cross(up).normalize(),up,b.copy(f.t).setY(0).normalize().negate()).multiply(TIP).setPosition(f.p.addScaledVector(up,4.2));
     const fresh=phase!=="gate"; // one set of shadows is enough for a still view
     if(fresh){reset();phase="gate";for(let i=0;i<COUNTDOWN;i++) pack.step(pack.pack[2].r);}
     peek.copy(from,false);peek.matrixAutoUpdate=false;seen.copy(gate).invert().multiply(from.matrixWorld);peek.matrix.multiplyMatrices(inside,seen);peek.matrix.decompose(peek.position,peek.quaternion,peek.scale);
-    peek.near=.3;peek.far=5000;peek.updateProjectionMatrix();peek.updateMatrixWorld(true);
+    peek.near=Math.max(.3,near);peek.far=5000;peek.updateProjectionMatrix();peek.updateMatrixWorld(true);
     pack.pack.forEach((q,i)=>Object.assign(pose[i+1],q.r));pose[0]={...me};karts.update(dt*2,pose);
     tags.update([],peek,false);rush.update(0,0);
     world.update(dt*2,peek,f.p,{storm:.05,racer:me,tick:0});
@@ -370,6 +371,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
 
   return {
     get active(){return active;},enter,render,preview,readChallenge,
+    poster:(left,right)=>poster(left,right,personalBest()?.time,board?.top),
     debug:{
       set quality(q){quality=q;locked=true;resize();},get quality(){return quality;},get state(){return {phase,paused,quality,place,tick:me.tick,lap:me.lap,road:me.road,s:me.s,x:me.x,v:me.v,h:me.h,gate:me.gate,boost:me.boost,tank:me.tank,fall:me.fall,done:me.done};},
       get world(){return world;},get karts(){return karts;},get pack(){return pack;},get me(){return me;},camera,renderer,scene,

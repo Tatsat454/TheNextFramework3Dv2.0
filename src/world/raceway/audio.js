@@ -1,10 +1,10 @@
 import { asset } from "./air.js";
 
-// Engine, tyres, wind, rain and chimes are synthesised. The theme, the thunder
-// and the crowd are recordings, and the race carries on without any of them.
+// Engine, tyres, wind, rain and chimes are synthesised. The thunder and the
+// crowd are recordings, and the race carries on without them.
 export function createAudio(music){
   let ctx,master,engine,sub,tone,engineGain,squeal,squealGain,squealBand,wind,windGain,rainGain,noise,crowdGain;
-  let enabled=true,theme=null,themeOk=false,held=false,active=false,rev=0;
+  let enabled=true,rev=0;
   const clips={};
   const live=()=>ctx&&ctx.state==="running"&&enabled;
   async function clip(name){
@@ -32,24 +32,19 @@ export function createAudio(music){
     out.connect(env).connect(master);src.start(at);src.stop(at+time+.02);src.onended=()=>{src.disconnect();env.disconnect();};
   }
   const chord=(list,time,volume,gap=.07,type="triangle")=>list.forEach((hz,i)=>note(hz,hz,time,volume,{delay:i*gap,type}));
-  // The island's own music steps aside only once the race theme can take over.
-  function swap(){
-    if(!theme) return;
-    if(active&&enabled&&themeOk){if(music.playing){music.pause();held=true;}theme.volume=.42;theme.play().catch(()=>{});}
-    else theme.pause();
+  // The race has no music. The island's own steps aside and comes back afterwards.
+  let held=false;
+  function hush(on){
+    if(on&&music.playing){held=true;music.pause();}
+    else if(!on&&held){held=false;music.resume();}
   }
   const api={
     get audible(){return enabled;},
-    enter(){
-      active=true;enabled=!(music.muted||music.paused);
-      if(!theme){theme=new Audio();theme.loop=true;theme.preload="auto";theme.addEventListener("canplaythrough",()=>{themeOk=true;swap();},{once:true});theme.src=asset("theme.mp3");}
-      else swap();
-    },
-    unlock(){if(!window.AudioContext||!enabled) return;if(!ctx) build();if(ctx.state!=="running") ctx.resume().catch(()=>{});swap();},
-    toggle(){enabled=!enabled;if(enabled) api.unlock();else{api.quiet();swap();}return enabled;},
-    leave(){active=false;api.quiet();swap();if(held){held=false;music.resume();}},
-    pause(on){if(theme) theme.volume=on?.14:.42;if(on) api.quiet();},
-    hurry(on){if(theme) theme.playbackRate=on?1.07:1;}, // the last lap runs a little faster
+    enter(){enabled=!(music.muted||music.paused);hush(true);},
+    unlock(){if(!window.AudioContext||!enabled) return;if(!ctx) build();if(ctx.state!=="running") ctx.resume().catch(()=>{});},
+    toggle(){enabled=!enabled;if(enabled) api.unlock();else api.quiet();return enabled;},
+    leave(){api.quiet();hush(false);},
+    pause(on){if(on) api.quiet();},
     quiet(){if(ctx) for(const g of [engineGain,windGain,rainGain,squealGain,crowdGain]) g.gain.setTargetAtTime(0,ctx.currentTime,.06);},
     drive(r,{rain=0,gust=0,crowd=0}={}){
       if(!live()) return;

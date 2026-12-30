@@ -1,12 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Color } from "three";
 import { cover, ROADS, LENGTH, LAPS, main, branches, GATES, SECTIONS, COLLAPSE, CHASM, FISTS, PADS, CRYSTALS, sectionAt, laid } from "../src/world/raceway/track.js";
 import { racer, advance, packInput, encode, decode, replay, clock, cleanName, challengeHash, readChallenge, distance, fist, gust, gustComing, collapsed, forkOpen, MAX_TICKS, MAX_RUN, COLLAPSE_WARNING, RIDER, KART, edge, ground, sin, cos } from "../src/world/raceway/sim.js";
 import { RIVALS, soloRun, createPack, pilot } from "../src/world/raceway/rivals.js";
 import { onRequestGet, onRequestPost } from "../functions/api/race.js";
 import { localD1 } from "../scripts/localD1.mjs";
 import { createTerrain } from "../src/world/terrain.js";
-import { AREAS, RACE_GATE } from "../src/world/layout.js";
+import { AREAS, RACE_GATE, RACE_GROUND, STORM_GATE } from "../src/world/layout.js";
+import { solids, places, MIDDLE, STAND, BOARD, PILLAR } from "../src/world/raceway/grounds.js";
+import { fillSeats } from "../src/world/raceway/bots.js";
+import { HERO, dress } from "../src/world/raceway/karts.js";
 import { createIslandLife } from "../src/world/islandLife.js";
 
 const solo=RIVALS.map((_,i)=>soloRun(i));
@@ -297,24 +301,66 @@ test("the board fails closed",async()=>{
   assert.equal((await post("x".repeat(MAX_RUN+2000),env)).status,413);
 });
 
-test("the race gate stands on level, dry ground beside Market Row",()=>{
-  const {heightAt,waterAt}=createTerrain(), {x,z,y,facing}=RACE_GATE;
-  const market=AREAS.find(a=>a.id==="market");
-  assert.ok(Math.hypot(x-market.x,z-market.z)<market.radius+12);
-  for(const d of [0,5,11,15]) for(const side of [-3,0,3]){
-    const px=x+Math.sin(facing)*d+Math.cos(facing)*side, pz=z+Math.cos(facing)*d-Math.sin(facing)*side;
-    assert.ok(Math.abs(heightAt(px,pz)-y)<.45,`bump ${heightAt(px,pz)} at ${px}, ${pz}`);
-    assert.ok(heightAt(px,pz)>waterAt(px,pz));
+test("the raceway has a place of its own, on level and dry ground",()=>{
+  const {heightAt,waterAt,features}=createTerrain(), {x,z,y,facing}=RACE_GATE, places=[...AREAS,{...STORM_GATE,radius:10},{...features.lighthouse,radius:8},{...features.dock,radius:20},{...features.spawn,radius:19}];
+  for(const p of places) assert.ok(Math.hypot(RACE_GROUND.x-p.x,RACE_GROUND.z-p.z)>RACE_GROUND.radius+p.radius+60,`too close to ${p.id}`);
+  assert.equal(RACE_GROUND.height,y);
+  assert.ok(Math.hypot(RACE_GROUND.x-x,RACE_GROUND.z-z)<RACE_GROUND.radius-4,"the gate stands inside its arena");
+  for(let r=0;r<=RACE_GROUND.radius;r+=2) for(let a=0;a<6.28;a+=.2){
+    const px=RACE_GROUND.x+Math.cos(a)*r,pz=RACE_GROUND.z+Math.sin(a)*r;
+    assert.ok(Math.abs(heightAt(px,pz)-y)<.12,`bump ${heightAt(px,pz)} at ${px}, ${pz}`);assert.ok(heightAt(px,pz)>waterAt(px,pz));
   }
+  // The field road leads in, straight at the opening.
+  const road=features.roads.fields,end=road.at(-1),before=road.at(-4);
+  assert.ok(Math.hypot(end.x-RACE_GROUND.x,end.z-RACE_GROUND.z)<RACE_GROUND.radius-8);
+  assert.ok(Math.abs((end.x-x)*Math.cos(facing)-(end.z-z)*Math.sin(facing))<.5);
+  assert.ok((before.x-end.x)*Math.sin(facing)+(before.z-end.z)*Math.cos(facing)>5);
 });
 
-test("no scenery stands in the race gate or its approach",()=>{
-  const colliders=[], {x,z,facing}=RACE_GATE;
-  createIslandLife(createTerrain(),colliders,[]);
+test("nothing stands on the racing strip or in the way in",()=>{
+  const colliders=[], terrain=createTerrain(), {x,z,facing}=RACE_GATE;
+  createIslandLife(terrain,colliders,[]);
   for(const c of colliders){
     const dx=c.x-x, dz=c.z-z;
     const across=dx*Math.cos(facing)-dz*Math.sin(facing), ahead=dx*Math.sin(facing)+dz*Math.cos(facing);
-    assert.ok(Math.abs(across)>4.7+c.radius || ahead<-8 || ahead>16,`blocked at ${c.x}, ${c.z}`);
+    assert.ok(Math.hypot(c.x-RACE_GROUND.x,c.z-RACE_GROUND.z)>RACE_GROUND.radius+c.radius,`in the arena at ${c.x}, ${c.z}`);
+    assert.ok(Math.abs(across)>7+c.radius || ahead<-8 || ahead>60,`blocked at ${c.x}, ${c.z}`);
+  }
+});
+
+test("no kart gets into the stands, boards, masts or pillars of the arena",()=>{
+  // Fill every spot a kart can reach from the grid and from the meadow outside, on a fine grid.
+  const list=solids(),reach=1.35*.85,step=.2,N=300,at=i=>(i-N/2)*step,free=(x,z)=>list.every(c=>Math.hypot(x-c.x,z-c.z)>=c.radius+reach);
+  const seen=new Uint8Array(N*N),queue=[];
+  const visit=(i,j)=>{if(i<0||j<0||i>=N||j>=N||seen[j*N+i]||!free(at(i),at(j)+MIDDLE)) return;seen[j*N+i]=1;queue.push([i,j]);};
+  visit(N/2,N/2);visit(2,N-3);assert.equal(queue.length,2);
+  while(queue.length){const [i,j]=queue.pop();visit(i+1,j);visit(i-1,j);visit(i,j+1);visit(i,j-1);}
+  const reached=(x,z)=>seen[Math.round((z-MIDDLE)/step+N/2)*N+Math.round(x/step+N/2)];
+  for(let z=-3;z<36;z+=.5) for(const x of [-4,0,4]) assert.ok(reached(x,z),`the way to the gate is blocked at ${x}, ${z}`);
+  for(let j=0;j<N;j++) for(let i=0;i<N;i++) if(seen[j*N+i]){
+    const x=at(i),z=at(j)+MIDDLE,side=Math.abs(x),r=Math.hypot(x,z-MIDDLE),angle=Math.atan2(z-MIDDLE,side),where=`${x.toFixed(1)}, ${z.toFixed(1)}`;
+    assert.ok(!(angle>STAND.from&&angle<STAND.to&&r>STAND.inner-.2&&r<STAND.outer+.2),`in the stand at ${where}`);
+    assert.ok(!(side>PILLAR-1.2&&side<PILLAR+1.2&&Math.abs(z)<1.15),`in a pillar at ${where}`);
+    const dx=side-BOARD.x,dz=z-BOARD.z,u=dx*Math.cos(BOARD.yaw)+dz*Math.sin(BOARD.yaw),v=-dx*Math.sin(BOARD.yaw)+dz*Math.cos(BOARD.yaw);
+    assert.ok(!(Math.abs(u)<BOARD.w/2+.25&&Math.abs(v)<.5),`in a board at ${where}`);
+  }
+});
+
+test("the stands are full of bots dressed like the racers, watching the strip",()=>{
+  const seats=places();assert.ok(seats.length>100&&seats.length<220,`${seats.length} bots`);
+  for(const seat of seats){
+    const e=seat.elements,x=e[12],y=e[13],z=e[14]-MIDDLE,r=Math.hypot(x,z);
+    assert.ok(r>STAND.inner&&r<STAND.outer,"a bot stands outside the terraces");
+    assert.ok(Math.abs((y-.62)/.74-Math.round((r-STAND.inner-.62)/1.24))<.01,"a bot floats or is sunk into the stone");
+    assert.ok((-e[8]*-x+-e[10]*-z)/r/Math.hypot(e[8],e[10])>.9,"a bot looks away from the strip");
+  }
+  const sets=fillSeats(seats,null).children,crew=[HERO,...RIVALS.map(dress)],hex=c=>c.map(v=>v.toFixed(3)).join();
+  assert.equal(sets.reduce((n,mesh)=>n+mesh.count,0),seats.length);
+  assert.deepEqual(new Set(sets.map(mesh=>mesh.name)),new Set(crew.map(who=>`Bots with ${who.gear}`)));
+  for(const mesh of sets){
+    const own=new Set(crew.filter(who=>mesh.name.endsWith(` ${who.gear}`)).map(who=>hex(new Color(who.color).toArray()))),paint=mesh.geometry.attributes.paint;
+    for(let i=0;i<mesh.count;i++) assert.ok(own.has(hex([paint.getX(i),paint.getY(i),paint.getZ(i)])),"a bot wears colours no racer has");
+    mesh.geometry.computeBoundingBox();const {min,max}=mesh.geometry.boundingBox;assert.ok(min.y>-.03&&min.y<.03&&max.y<2.1,`feet at ${min.y}`);
   }
 });
 

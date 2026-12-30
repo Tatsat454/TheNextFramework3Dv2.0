@@ -71,6 +71,8 @@ export function createWorld(scene){
     for(const [mesh,speed] of w.spin) mesh.rotateZ(dt*speed*(1+s));
     w.ships.forEach((o,i)=>{const t=air.uT.value*(i<1?.0:.05)+i;o.g.position.set(o.x+(i?Math.sin(t*.7)*38:0),o.y+Math.sin(air.uT.value*.5+i*2)*1.6,o.z+(i?Math.cos(t*.7)*38:0));o.g.rotation.set(Math.sin(air.uT.value*.4+i)*.02,o.yaw-(i?t*.7:0),Math.sin(air.uT.value*.6+i)*.03);});
     if(w.cheer) w.cheer.value+=(cheer-w.cheer.value)*Math.min(1,dt*3);
+    // From far down the course the bots in the stands are smaller than a pixel.
+    for(const fans of w.fans??[]) fans.visible=camera.position.distanceToSquared(fans.userData.middle)<360*360;
     if(racer) roads.update(racer,tick);
     return sky.update(dt,camera,{reduced});
   };

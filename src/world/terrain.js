@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createNoise2D, fbm, mulberry32, smoothstep, lerp } from "./noise.js";
 import { createStylizedMaterial, shared } from "./shading.js";
-import { WORLD_SIZE } from "./layout.js";
+import { WORLD_SIZE, RACE_GROUND } from "./layout.js";
 import { landmarks, shoreField, ribbon, watercourses, carveWater, carveLake } from "./lumen.js";
 export { WORLD_SIZE };
 
@@ -36,6 +36,7 @@ export function createTerrain() {
   const zones=[
     { ...spawn, radius:13, fade:14, height:10 },
     { ...lighthouse, radius:6, fade:6, height:3.6 },
+    { ...RACE_GROUND, radius:RACE_GROUND.radius+1, fade:11 },
     ...areas.map(a=>({...a,radius:a.radius+1,fade:a.id==="isle"?21:12}))
   ];
 
@@ -136,7 +137,7 @@ export function createTerrain() {
       const h = heights[index];
       const patch = 0.82 + 0.18 * hillNoise(x * 0.07 + 40, z * 0.07);
       let pad = 0;
-      for (const area of areas) {
+      for (const area of [...areas,RACE_GROUND]) {
         pad = Math.max(pad, 1 - smoothstep(area.radius - 0.5, area.radius + 0.6, Math.hypot(x - area.x, z - area.z)));
       }
       if (channels.gap[index]<5.6) pad=1;

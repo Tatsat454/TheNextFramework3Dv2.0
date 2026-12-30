@@ -1,9 +1,11 @@
 // Lumen Isle. X runs east, Z runs south. Heights are measured from sea level.
 export const WORLD_SIZE = 700;
 export const STORM_GATE = {x:-204, y:45, z:8};
-// The race portal stands where the harbour road meets the Market Row plaza.
-// Its front faces the road in from the village.
-export const RACE_GATE = {id:"raceway", name:"Stormbreak Speedway", x:-125.5, y:3.4, z:143, radius:5, color:"#8a4bff", facing:2.36};
+// The raceway has the north-eastern headland to itself: a round arena at the end
+// of the field road. The gate stands at the cliff edge and faces the arrivals.
+export const RACE_GATE = {id:"raceway", name:"Stormbreak Speedway", tagline:"Twelve karts, three laps, one storm",
+  x:253, y:18.2, z:-150, radius:5, color:"#8a4bff", facing:-Math.PI/2};
+export const RACE_GROUND = {x:237, z:-150, height:18.2, radius:22};
 export const AREAS = [
   { id:"stones", name:"Celestial Post Office", tagline:"Meet Sam and send a postcard to Tatsat.",
     x:0, z:0, height:10, radius:17, color:"#ff7a32", approach:[0,1] },
@@ -67,7 +69,7 @@ export const ROADS = {
   harbour:[[-109,129,3.4],[-132,137,3.4],[-142,159,3],[-167,175,2.5],[-183,174,1.7],[-197,166,1.15]],
   east:[[0,52,10],[21,55,10],[39,54,9.7],[54,54,9.4]],
   wetland:[[86,54,9.4],[105,54,8.2],[122,60,6.1],[141,59,3.5],[167,59,.75],[180,59,.55],[185,61,.55],[188,68,.55]],
-  fields:[[105,54,8.2],[101,19,10],[93,-14,12],[106,-50,13],[137,-77,15],[146,-111,16],[165,-143,17],[212,-150,16]],
+  fields:[[105,54,8.2],[101,19,10],[93,-14,12],[106,-50,13],[137,-77,15],[146,-111,16],[165,-143,17],[192,-149,17.6],[214,-150,18.2],[232,-150,18.2]],
   beacon:[[-167,175,2.5],[-173,190,3],[-161,195,3.6]]
 };
 

@@ -14,6 +14,11 @@ export function roadsNear(x,z,reach){
   for(let i=-n;i<=n;i++) for(let j=-n;j<=n;j++){ const f=files.get(key(x+i*CELL,z+j*CELL)); if(f) for(const p of f) if((p[0]-x)**2+(p[2]-z)**2<(reach+p[3])**2) out.push(p); }
   return out;
 }
+// Grandstands: [distance along the main road, side]. Their front row is STAND.near
+// metres from the middle of the road and the wall behind them at STAND.far.
+export const STANDS=[[-58,1],[-58,-1],[56,1],[56,-1]], STAND={near:18.5,far:40,long:56};
+const plots=[-58,56].map(s=>{const at=q=>(Math.round(q)+main.n)%main.n,i=at(s),x=main.px[at(s+6)]-main.px[at(s-6)],z=main.pz[at(s+6)]-main.pz[at(s-6)],l=Math.hypot(x,z);return {x:main.px[i],z:main.pz[i],tx:x/l,tz:z/l};});
+export const inStand=(x,z,pad=0)=>plots.some(q=>{const dx=x-q.x,dz=z-q.z,along=Math.abs(dx*q.tx+dz*q.tz),out=Math.abs(dz*q.tx-dx*q.tz);return along<STAND.long/2+3+pad&&out>STAND.near-2-pad&&out<STAND.far+pad;});
 export const crowded=(x,y,z,r)=>roadsNear(x,z,r).some(p=>Math.abs(p[1]-y)<r*1.6);
 
 const span=(r,a,b)=>{const out=[];for(let s=a;s<=b;s+=3){const i=r.closed?((s%r.n)+r.n)%r.n:clamp(s,0,r.n-1);out.push([r.px[i],r.py[i],r.pz[i],Math.max(r.wl[i],r.wr[i]),Math.abs(r.ry[i])]);}return out;};
@@ -231,7 +236,8 @@ export function createLand(scene){
 
   function dressing(land,{trees,pink,grass=true,big=1}){
     const {def,height,edge,cx,cz}=land, r=dice(def.seed*97), bins={}, rocks=[[],[]];
-    const add=(name,m)=>{const v=Math.floor(r()*kinds[name].length);(bins[name+v]??=[name,v,[]])[2].push(m);};
+    // Nothing grows up through the grandstands.
+    const add=(name,m)=>{const v=Math.floor(r()*kinds[name].length);if(inStand(m.elements[12],m.elements[14],name==="pink"||name==="green"?reach[name][0]*.8:0)) return;(bins[name+v]??=[name,v,[]])[2].push(m);};
     const slope=(x,z)=>Math.hypot(height(x+1.5,z)-height(x-1.5,z),height(x,z+1.5)-height(x,z-1.5))/3;
     const free=(x,y,z,w,tall)=>!roadsNear(x,z,w).some(p=>p[1]>y-5 && p[1]<y+tall);
     for(let i=0,made=0;i<trees*9 && made<trees;i++){
@@ -247,7 +253,7 @@ export function createLand(scene){
     for(let i=0;i<trees*1.6;i++){
       const a=r()*6.283,rimmed=r()<.55,d=edge(cx+Math.cos(a),cz+Math.sin(a))*(rimmed?r.between(.9,1.0):Math.sqrt(r())*.9),x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=height(x,z),k=r.between(.7,rimmed?4.6:2.4)*big;
       if(!free(x,y,z,k*1.5+1,k*2.5+4)) continue;
-      rocks[i%2].push(mat.clone().compose(p.set(x,y+k*.1,z),q.setFromEuler(e.set(r()*.5,r()*6.28,r()*.5)),s.set(k*r.between(.8,1.5),k*r.between(.6,1.3),k)));
+      const rock=mat.clone().compose(p.set(x,y+k*.1,z),q.setFromEuler(e.set(r()*.5,r()*6.28,r()*.5)),s.set(k*r.between(.8,1.5),k*r.between(.6,1.3),k));if(!inStand(x,z,k)) rocks[i%2].push(rock);
     }
     if(grass){
       for(const list of def.ground) list.forEach((c,i)=>{ // verges

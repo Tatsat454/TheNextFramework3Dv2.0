@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BEACH_TOP, WORLD_SIZE } from "./terrain.js";
+import { RACE_GROUND } from "./layout.js";
 import {
   createEmissiveMaterial,
   createSolidMaterial,
@@ -407,7 +408,7 @@ export function createProps({ terrain, random, colliders, avoid }) {
   const keepOut = [
     { x: features.spawn.x, z: features.spawn.z - 18, radius: 22 },
     { x: features.lighthouse.x, z: features.lighthouse.z, radius: 8 },
-    ...features.areas.map((area) => ({ x: area.x, z: area.z, radius: area.radius + 3 })),
+    ...[...features.areas, RACE_GROUND].map((area) => ({ x: area.x, z: area.z, radius: area.radius + 3 })),
   ];
   if (features.bridge) {
     keepOut.push({ x: features.bridge.a.x, z: features.bridge.a.z, radius: 5 }, { x: features.bridge.b.x, z: features.bridge.b.z, radius: 5 });

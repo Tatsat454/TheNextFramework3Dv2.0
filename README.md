@@ -58,7 +58,7 @@ Built with Three.js, Vite, a lot of AI help, and too many late nights.
 The island spans a 700 × 700 world. Open the live atlas with **M**, tap the minimap or start at `/?lumen`. Choose a landmark to travel there. **M** or **Esc** closes the atlas in place.
 
 - The central village surrounds the Celestial Post Office. The mountain pass climbs to the Temple in the northwest, with a branch to the western falls.
-- Cross the river to reach the Northern Fields and Lotus Garden. Follow the southern road to Market Row, the harbour and the lighthouse.
+- Cross the river to reach the Northern Fields and Lotus Garden. The field road ends at the race arena on the north-eastern headland. Follow the southern road to Market Row, the harbour and the lighthouse.
 - The atlas and driving surface share the same terrain. Edit shoreline loops, graded road knots and destinations in `src/world/layout.js`. North is negative Z. Run `node --test tests/lumen.test.mjs` to check the approaches.
 - Giant knockable letters that spell **FRAMEWORK** near spawn
 - Colored landmarks on the minimap so you always know where you are
@@ -71,7 +71,7 @@ The island spans a 700 × 700 world. Open the live atlas with **M**, tap the min
 | `2` | **Temple of Tribulations** | Enter the Research Sanctuary. Walk the hall and open project statues. |
 | `3` | **Market Row** | Enter the retro arcade. Play cabinets, chase high scores. |
 | `4` | **Lotus Garden** | Scenic lagoon, bridge, and lanterns — pure vibes. |
-| `5` | **Stormbreak Speedway** | Drive through the storm gate beside the arcade to race above the clouds. |
+| `5` | **Stormbreak Speedway** | Drive through the storm gate on the north-eastern headland to race above the clouds. |
 | `0` | **Home** | Warp back to spawn. |
 
 ### Vehicles (`V` to cycle)

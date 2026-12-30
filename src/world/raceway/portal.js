@@ -1,49 +1,54 @@
 import * as T from "three";
 import { assembly } from "../observatory/surfaces.js";
-import { createStylizedMaterial } from "../shading.js";
-import { RACE_GATE } from "../layout.js";
+import { RACE_GATE, RACE_GROUND } from "../layout.js";
 import { GRADE } from "./post.js";
+import { createRaceGrounds, MIDDLE, masonry, toGate, PILLAR, STONE, STONE_LIGHT, SHADE, GOLD, SKY, VIOLET, PALE, LIT } from "./grounds.js";
 
-// The storm gate beside Market Row. Its opening is a window into the course,
-// rendered live once a visitor has raced and the course is in memory.
-export function createRaceGate({heightAt,colliders,renderer}){
+// The storm gate on the north-eastern headland. Its opening is a window into the
+// course, rendered live once a visitor is close and the course is in memory.
+export const OPENING={half:5.95,height:10.1};
+export function createRaceGate({terrain,colliders,renderer}){
   const group=new T.Group();
-  const y=heightAt(RACE_GATE.x,RACE_GATE.z);
+  const y=RACE_GATE.y;
   group.position.set(RACE_GATE.x,y,RACE_GATE.z);
   group.rotation.y=RACE_GATE.facing;
-  const mat=createStylizedMaterial({
-    vertexPars:"attribute vec4 pigment; varying vec4 vInk;",vertexMain:"vInk=pigment;",
-    fragmentPars:"varying vec4 vInk;",
-    fragmentMain:"outColor=vInk.a>1.5 ? vInk.rgb*(.82+.42*uNight) : stylize(vInk.rgb,normal,vWorldPosition,0.,shadowMask);"
-  });
-  const a=assembly(mat), W=4.7, H=8.2, stone="#a08db0", shade="#7f6d98", gold="#eda63a", volt="#ffd52e", sky="#5fe6ff", violet="#a86bff";
+  const a=assembly(masonry()), crystals=[];
   for(const s of [-1,1]){
     // Old stone below, course technology above.
-    a.box(s*(W+.35),.35,0,2.5,.7,2.3,shade,0);
-    for(let i=0;i<4;i++) a.box(s*(W+.35)+(i%2?.05:-.04),1.25+i*1.12,(i%2?.04:-.04),1.72,1.06,1.62,i%2?stone:"#ad9abb",0,0,s*.012*(i%3-1));
-    a.box(s*(W+.35),5.42,0,2.02,.34,1.92,gold,0);
-    a.box(s*(W+.35),6.75,0,1.42,2.4,1.36,"#e9e2f6",0);
-    a.box(s*(W-.40),6.7,.42,.12,1.9,.22,sky,2);a.box(s*(W+.35),6.7,.71,.24,1.9,.06,violet,2);
-    a.add(new T.ConeGeometry(1.12,1.9,4),gold,0,s*(W+.35),8.95,0,Math.PI/4);
-    a.add(new T.OctahedronGeometry(.42),sky,2,s*(W+.35),10.35,0);
-    const x=s*(W+2.5),z=4.6; // pennants mark the approach
-    a.box(x,2.5,z,.16,5,.16,gold,0);a.box(x+s*.62,3.7,z,1.1,2.1,.08,"#4a2a9c",0);
-    a.box(x+s*.72,4.05,z,.24,.74,.12,volt,2,0,-.5);a.box(x+s*.52,3.45,z,.24,.74,.12,volt,2,0,-.5);
+    const x=s*PILLAR;
+    a.box(x,.45,0,3.5,1.1,3.3,SHADE,0);a.box(x,1.08,0,3.1,.24,2.9,GOLD,0);
+    for(let i=0;i<5;i++) a.box(x+(i%2?.06:-.05),1.88+i*1.33,(i%2?.05:-.05),2.4,1.27,2.26,i%2?STONE:STONE_LIGHT,0,0,s*.010*(i%3-1));
+    a.box(x,8.02,0,2.8,.44,2.66,GOLD,0);
+    a.box(x,9.78,0,1.98,3.1,1.9,PALE,0);
+    for(const z of [-1,1]){a.box(x,9.78,z*.98,.34,2.5,.08,VIOLET,LIT);a.box(x-s*1.02,9.78,z*.5,.08,2.5,.26,SKY,LIT);a.box(x-s*.82,4.6,z*1.16,.16,5.6,.08,SKY,LIT);}
+    a.box(x,11.5,0,2.4,.36,2.3,GOLD,0);
+    a.add(new T.ConeGeometry(1.56,2.5,4),GOLD,0,x,12.9,0,Math.PI/4);
+    a.add(new T.OctahedronGeometry(.62),SKY,LIT,x,14.7,0);crystals.push(new T.Vector3(x,14.7,0));
+    // Keystones of a larger ring, long since come loose, float beside the gate.
+    for(const [turn,push] of [[40,.3],[57,.9],[74,.5]]){
+      const r=12.6+push,q=turn*Math.PI/180,kx=s*r*Math.sin(q),ky=6+r*Math.cos(q),roll=-s*q;
+      a.box(kx,ky,0,3.2,1.25,1.3,turn%2?STONE:STONE_LIGHT,0,0,roll);
+      a.box(kx+Math.sin(-roll)*.74,ky+Math.cos(roll)*.74,0,3.3,.24,1.46,GOLD,0,0,roll);
+      a.box(kx-Math.sin(-roll)*.68,ky-Math.cos(roll)*.68,0,2.5,.12,.5,SKY,LIT,0,roll);
+    }
   }
-  // A shallow arch of nine stones carries the bolt.
-  for(let i=-4;i<=4;i++){
-    const k=i/4;a.box(k*(W-.1),H-.55-k*k*.85,0,1.32,.95,1.2,i%2?stone:"#ad9abb",0,0,-k*.36);
-    a.box(k*(W-.1),H+.05-k*k*.85,0,1.36,.24,1.42,gold,0,0,-k*.36);
+  // A shallow arch of eleven stones.
+  for(let i=-5;i<=5;i++){
+    const k=i/5,ay=10.85-1.25*k*k,roll=-k*.36;
+    a.box(k*5.9,ay,0,1.36,1.3,1.6,i%2?STONE:STONE_LIGHT,0,0,roll);a.box(k*5.9,ay+.78,0,1.4,.3,1.86,GOLD,0,0,roll);
   }
-  a.box(0,H+.85,0,2.5,2.5,.46,"#2c1766",0,0,Math.PI/4);
-  for(const z of [.28,-.28]){a.box(.18,H+1.42,z,.46,1.5,.12,volt,2,0,-.42);a.box(0,H+.88,z,1.25,.3,.12,volt,2,0,.12);a.box(-.18,H+.30,z,.42,1.5,.12,volt,2,0,-.42);}
+  // Two brackets hold the name above it.
+  for(const s of [-1,1]){a.box(s*3.1,12.5,0,.26,1.9,.26,GOLD,0);a.box(s*3.1,13.4,0,.5,.3,.9,GOLD,0);}
+  crystals.push(new T.Vector3(1.6,17.4,0));
   const gate=a.finish(group,"Stormbreak Speedway gate");
   gate.castShadow=gate.receiveShadow=true;
+  const grounds=createRaceGrounds({group,terrain,colliders,crystals});
+  // The pennants along the road stand in the world, not in the gate's frame.
+  const root=new T.Group();root.name="Stormbreak Speedway";root.add(group,grounds.away);
 
   const buffer=new T.WebGLRenderTarget(2,2,{type:T.HalfFloatType,samples:2});
   const uniforms={view:{value:buffer.texture},size:{value:new T.Vector2()},ready:{value:0},t:{value:0}};
-  const opening={w:W*2-1.0,h:H-1.3};
-  const pane=new T.Mesh(new T.PlaneGeometry(opening.w,opening.h),new T.ShaderMaterial({
+  const pane=new T.Mesh(new T.PlaneGeometry(OPENING.half*2,OPENING.height),new T.ShaderMaterial({
     side:T.DoubleSide,uniforms,
     vertexShader:`varying vec2 q;void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:GRADE+`varying vec2 q;uniform sampler2D view;uniform vec2 size;uniform float ready,t;
@@ -62,40 +67,47 @@ float arms=.5+.5*sin(a*3.+log(r+.06)*7.+t*1.9+1.4*sin(a*2.-t*.6)),fine=.5+.5*sin
         #include <colorspace_fragment>
       }`
   }));
-  pane.position.set(0,opening.h/2+.05,0);
+  pane.position.set(0,OPENING.height/2+.05,0);
   group.add(pane);
 
-  const cos=Math.cos(RACE_GATE.facing),sin=Math.sin(RACE_GATE.facing);
-  for(const [x,z,radius] of [[W+.35,0,1.05],[-W-.35,0,1.05],[W+2.5,4.6,.3],[-W-2.5,4.6,.3]])
-    colliders.push({x:RACE_GATE.x+x*cos+z*sin,z:RACE_GATE.z-x*sin+z*cos,radius});
-
   // Local position: +Z is in front of the gate.
-  const local=p=>{const dx=p.x-RACE_GATE.x,dz=p.z-RACE_GATE.z;return {x:dx*cos-dz*sin,z:dx*sin+dz*cos,y:p.y-y};};
+  const local=p=>({...toGate(p.x,p.z),y:p.y-y});
   let last=null;
-  const mapping=new T.Matrix4(), frustum=new T.Frustum(), eye=new T.Matrix4();
+  let posted=false, seen=0;
+  const frustum=new T.Frustum(), eye=new T.Matrix4(), corner=new T.Vector3();
   return {
-    group,
-    near(p){const l=local(p);return Math.hypot(l.x,l.z)<9 && l.y<9;},
+    root,
+    near(p){const l=local(p);return Math.hypot(l.x,l.z)<11 && Math.abs(l.y)<9;},
+    inside(p){const l=local(p);return Math.hypot(l.x,l.z-MIDDLE)<RACE_GROUND.radius+2 && Math.abs(l.y)<7;},
     distance:p=>Math.hypot(p.x-RACE_GATE.x,p.z-RACE_GATE.z),
     // True on the frame a vehicle passes through the opening, from either side.
     crossed(p){
       const l=local(p), from=last; last=l;
-      return !!from && Math.abs(l.z)<6 && Math.abs(from.z)<6 && from.z*l.z<=0 && from.z!==l.z && Math.abs(l.x)<W-.4 && l.y<opening.h;
+      return !!from && Math.abs(l.z)<6 && Math.abs(from.z)<6 && from.z*l.z<=0 && from.z!==l.z && Math.abs(l.x)<OPENING.half-.3 && l.y>-2 && l.y<OPENING.height;
     },
-    forget(){last=null;},
+    // Call after a journey or a race: the vehicle has jumped, and the times may have changed.
+    forget(){last=null;posted=false;},
     update(dt,camera,race){
       uniforms.t.value+=dt;
-      if(!race) return;
       const l=local(camera.position);
-      if(l.z<1 || Math.hypot(l.x,l.z)>75){ return; }
+      grounds.update(dt,Math.hypot(l.x,l.z));
+      if(!race) return;
+      if(!posted){posted=true;grounds.post(race);}
+      // From behind and from afar the opening shows its swirl; the view fades in on the way.
+      const reach=l.z<1 ? 0 : T.MathUtils.clamp((75-Math.hypot(l.x,l.z))/12,0,1);
+      uniforms.ready.value=seen*reach;
+      if(!reach) return;
       frustum.setFromProjectionMatrix(eye.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       if(!frustum.intersectsObject(pane)) return;
       renderer.getDrawingBufferSize(uniforms.size.value);
       const w=Math.ceil(uniforms.size.value.x/2),h=Math.ceil(uniforms.size.value.y/2);
       if(buffer.width!==w||buffer.height!==h) buffer.setSize(w,h);
-      mapping.copy(group.matrixWorld);
-      if(!race.preview(camera,mapping,buffer,dt)) return;
-      uniforms.ready.value=Math.min(1,uniforms.ready.value+dt*1.4);
+      // Nothing on the near side of the opening may show in it.
+      let near=Infinity;
+      for(const x of [-1,1]) for(const h of [0,OPENING.height])
+        near=Math.min(near,-corner.set(x*OPENING.half,h,0).applyMatrix4(group.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z);
+      if(!race.preview(camera,group.matrixWorld,buffer,dt,near*.98)) return;
+      seen=Math.min(1,seen+dt*1.4);uniforms.ready.value=seen*reach;
     }
   };
 }

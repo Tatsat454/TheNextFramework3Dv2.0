@@ -5,7 +5,7 @@ import { createIslandLife } from "./world/islandLife.js";
 import { postOffice } from "./world/post/office.js";
 import { createGodstorm } from "./world/godstorm.js";
 import { GATE } from "./world/godstorm/battle.js";
-import { RACE_GATE } from "./world/layout.js";
+import { RACE_GATE, RACE_GROUND } from "./world/layout.js";
 import { createRaceGate } from "./world/raceway/portal.js";
 import { arcadeFov } from "./world/arcade/layout.js";
 import * as THREE from "three";
@@ -76,7 +76,10 @@ const lettersOrigin = { x: features.spawn.x, z: features.spawn.z - 7 };
 const colliders = [];
 const avoid = [
   { x: features.spawn.x, z: features.spawn.z, radius: 19 },
-  { x: RACE_GATE.x, z: RACE_GATE.z, radius: 11 },
+  { ...RACE_GROUND, radius: RACE_GROUND.radius + 10 },
+  { x: RACE_GATE.x + 20, z: RACE_GATE.z + 4, radius: 14 },
+  // The last stretch of the field road stays open, so the arena is seen from afar.
+  ...features.roads.fields.filter((p) => p.x > 172).map(({ x, z }) => ({ x, z, radius: 13 })),
   { x: features.lighthouse.x, z: features.lighthouse.z, radius: 8 },
   { x: features.dock.x, z: features.dock.z, radius: 9 },
   ...features.areas.map((area) => ({ x: area.x, z: area.z, radius: area.radius + 9 })),
@@ -106,8 +109,8 @@ const areas = await createAreas({ terrain, colliders, particles, camera });
 islandRoot.add(areas.group);
 scene.add(areas.dungeonGroup);
 
-const raceGate = createRaceGate({ heightAt: terrain.heightAt, colliders, renderer });
-islandRoot.add(raceGate.group);
+const raceGate = createRaceGate({ terrain, colliders, renderer });
+islandRoot.add(raceGate.root);
 
 const vegetation = createVegetation({ terrain, random, colliders, avoid });
 islandRoot.add(vegetation.group);
@@ -332,6 +335,12 @@ function enterPost(){
   toastTimer=0;
   office.enter();
 }
+// Where visitors are set down: on the grid, with the camera low enough to see the whole gate.
+const ARENA_VIEW = 1.47;
+const startingLine = () => {
+  const { x, z, facing } = RACE_GATE;
+  return { x: x + Math.sin(facing) * 24, z: z + Math.cos(facing) * 24, heading: facing + Math.PI };
+};
 // The race world loads when a visitor gets near its gate, not with the island.
 let race = null, raceLoading = null;
 const loadRace = () => raceLoading ??= Promise.all([import("./world/raceway/index.js"), document.fonts?.load('italic 800 40px Kanit').catch(()=>{})])
@@ -339,9 +348,10 @@ const loadRace = () => raceLoading ??= Promise.all([import("./world/raceway/inde
     renderer, music, clearKeys, follow,
     onLeave() {
       // Set the kart down on the road in front, looking back into the course.
-      const { x, z, facing } = RACE_GATE;
-      vehicle.teleport(x + Math.sin(facing) * 15, z + Math.cos(facing) * 15, facing + Math.PI);
-      follow.alignTo(facing + Math.PI);
+      const start = startingLine();
+      vehicle.teleport(start.x, start.z, start.heading);
+      follow.alignTo(start.heading);
+      follow.state.phi = follow.state.targetPhi = ARENA_VIEW;
       follow.snap(vehicle.position);
       raceGate.forget();
     },
@@ -391,10 +401,16 @@ const travel = (index) => {
   const target = area
     ? { x: area.x - area.direction.x * (area.radius - 3), z: area.z - area.direction.z * (area.radius - 3), heading: Math.atan2(area.direction.x, area.direction.z) }
     : index === 4
-    ? { x: RACE_GATE.x + Math.sin(RACE_GATE.facing) * 15, z: RACE_GATE.z + Math.cos(RACE_GATE.facing) * 15, heading: RACE_GATE.facing + Math.PI }
+    ? startingLine()
     : spawnPoint;
   vehicle.teleport(target.x, target.z, target.heading);
   follow.alignTo(target.heading);
+  if (index === 4) {
+    follow.state.phi = follow.state.targetPhi = ARENA_VIEW;
+    // The opening reveal takes a moment to reach the far headland. Do not arrive ahead of it.
+    if (revealTime >= 0) revealTime = 3.4;
+  }
+  else if (follow.state.targetPhi === ARENA_VIEW) follow.state.phi = follow.state.targetPhi = 1.25;
   follow.snap(vehicle.position);
   follow.shake(0.4);
 };
@@ -809,7 +825,7 @@ function tick(now) {
     life.update(elapsed);
     props.update(dt, elapsed, shared.uNight.value);
   }
-  const area = areas.update(dt, elapsed, vehicle.position);
+  const area = areas.update(dt, elapsed, vehicle.position) ?? (raceGate.inside(vehicle.position) ? RACE_GATE : null);
   const transition = started ? areas.takeTeleport?.() : null;
   if (transition) {
     runDungeonTransition(transition);

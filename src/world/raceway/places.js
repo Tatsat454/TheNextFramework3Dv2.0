@@ -1,10 +1,11 @@
 import * as T from "three";
 import { lit, shine, texture, dice, noise3, GLOW } from "./air.js";
 import { main, branches, LENGTH, CHASM, PASSAGE_ROOF, TUBE } from "./track.js";
-import { M, B, m, clamp } from "./land.js";
+import { M, B, m, clamp, STANDS, STAND } from "./land.js";
 import { frame, makeFrame, onRoad, sweep } from "./road.js";
 import { Kit, hot } from "./kit.js";
 import { EYE } from "./sky.js";
+import { courseBots, fillSeats } from "./bots.js";
 
 const STONE="#e9dfe2", PALE="#fbf3ea", DARK="#a99cb0", WHITE="#ffffff", NAVY="#46506e", GOLD="#d9a14a";
 const cyan=hot(GLOW.cyan,2.1), violet=hot(GLOW.violet,2.4), gold=hot(GLOW.gold,2.2), mint=hot(GLOW.mint,1.9), red=hot(GLOW.red,2.2);
@@ -72,16 +73,17 @@ function skyport(w){
 
   // Grandstands on both sides, terraced and full.
   const seats=[];
-  for(const [s,side] of [[-58,1],[-58,-1],[56,1],[56,-1]]){
-    kit.beside(main,s,side*18.5,0);kit.move(0,0,0,side>0?-Math.PI/2:Math.PI/2); // local +z faces the road
-    const L=56,rows=8;
+  for(const [s,side] of STANDS){
+    kit.beside(main,s,side*STAND.near,0);kit.move(0,0,0,side>0?-Math.PI/2:Math.PI/2); // local +z faces the road
+    const L=STAND.long,rows=8;
     for(let i=0;i<rows;i++){kit.box("stone",L,1.5+i*1.5+7,2.3,i%2?PALE:STONE,0,(1.5+i*1.5-7)/2+.2,-2-i*2.3);kit.box("glow",L,.09,.1,i%3?hot("#2b6f9c",1):cyan,0,1.0+i*1.5,-.84-i*2.3);
-      for(let j=0;j<40;j++) if(r()<.86){const p=new T.Vector3((j-19.5)*1.36+r.between(-.25,.25),.96+i*1.5,-2.1-i*2.3).applyMatrix4(kit.m);seats.push([p,Math.atan2(kit.m.elements[8],kit.m.elements[10]),r()]);}}
+      for(let j=0;j<40;j++) if(r()<.86){const p=new T.Vector3((j-19.5)*1.36+r.between(-.25,.25),1.72+i*1.5,-1.75-i*2.3).applyMatrix4(kit.m),k=r();if(k<.78) seats.push([new T.Matrix4().makeRotationY(Math.atan2(-kit.m.elements[8],-kit.m.elements[10])+(k-.42)*.7).scale(new T.Vector3().setScalar(1.12+k*.16)).setPosition(p),s>0?1:0]);}}
     kit.box("hull",L+2,1.1,17,WHITE,0,20.5,-11,0,.10);kit.box("plain",L+3,.5,.8,GOLD,0,19.9,-2.5);kit.box("glow",L,.16,.3,cyan,0,19.2,-2.6);
     for(const k of [-1,-.34,.34,1]){kit.box("hull",1.3,24,1.3,WHITE,k*(L/2-1),8,-19.4);kit.beam("plain",[k*(L/2-1),14,-19],[k*(L/2-1),19.6,-7],.5,.5,GOLD);}
     for(const k of [-1,1]){kit.box("hull",2.4,22,3,WHITE,k*(L/2+1.6),7,-1.5);kit.tube("plain",.1,1.3,4,GOLD,k*(L/2+1.6),20,-1.5,4,Math.PI/4);kit.box("glow",.3,14,.3,violet,k*(L/2+1.6)-k*1.3,8,.1);}
   }
-  crowd(w,seats);
+  // One group for each pair of stands, so the pair behind the camera costs nothing.
+  const bots=courseBots();w.cheer=bots.cheer;w.fans=[0,1].map(k=>{const fans=fillSeats(seats.filter(q=>q[1]===k).map(q=>q[0]),bots.material,{fine:.35,seed:k+3});fans.userData.middle=new T.Box3().setFromObject(fans).getCenter(new T.Vector3());scene.add(fans);return fans;});
   // Banners snap in the wind the length of the runway.
   const flags=[];
   for(let s=-190;s<=112;s+=15) for(const side of [-1,1]){
@@ -107,23 +109,6 @@ function skyport(w){
   kit.finish("skyport");
 }
 
-function crowd(w,seats){
-  const parts=[],add=(g,y,c)=>{const q=g.toNonIndexed(),n=q.attributes.position.count;q.translate(0,y,0);q.setAttribute("color",new T.Float32BufferAttribute(new Float32Array(n*3).map((_,i)=>c[i%3]),3));parts.push(q);};
-  add(new T.CylinderGeometry(.24,.32,.8,6,1,true),.4,[1,1,1]);add(new T.IcosahedronGeometry(.25,0),1.04,[-1,-1,-1]);
-  for(const k of [-1,1]){const g=new T.CylinderGeometry(.05,.08,.62,3,1,true);g.translate(0,.3,0);g.rotateZ(-k*.4);g.translate(k*.27,0,0);add(g,.62,[1.01,1,1]);}
-  const g=new T.BufferGeometry();for(const [k,n] of [["position",3],["normal",3],["color",3]]) g.setAttribute(k,new T.Float32BufferAttribute(parts.flatMap(p=>[...p.attributes[k].array]),n));
-  g.setAttribute("seed",new T.InstancedBufferAttribute(new Float32Array(seats.map(s=>s[2])),1));
-  w.cheer={value:.4};
-  const mat=lit({rim:.35,uniforms:{cheer:w.cheer},vertexPars:"attribute float seed;attribute vec3 color;varying vec3 vC;uniform float cheer;",pars:"varying vec3 vC;",
-    vertexMain:`float t=uT*(5.+seed*3.)+seed*40.,hop=max(0.,sin(t))*(.12+.55*cheer)*step(.25,fract(seed*7.));
-      vec3 skin=mix(vec3(.95,.70,.55),vec3(.36,.21,.15),fract(seed*13.));
-      vec3 shirt=.5+.5*cos(6.283*(vec3(0.,.33,.67)+fract(seed*5.)));shirt=mix(shirt,vec3(1.),.12);
-      vC=color.x<0.?skin:shirt;
-      if(color.x>1.005){moved.x+=sin(t*.5)*.1*(moved.y-.62);moved.y+=hop*.35*step(.8,moved.y);}
-      moved.y+=hop;moved.x+=sin(uT*1.2+seed*20.)*.05*moved.y;`,surface:"diffuseColor.rgb=vC*vC;"});
-  const mesh=new T.InstancedMesh(g,mat,seats.length),q=new T.Matrix4();
-  seats.forEach(([p,yaw],i)=>{q.makeRotationY(yaw).setPosition(p);mesh.setMatrixAt(i,q);});mesh.computeBoundingSphere();mesh.name="crowd";w.scene.add(mesh);
-}
 function banners(w,flags){
   const g=new T.PlaneGeometry(1.9,4.6,5,8).translate(.95,0,0);
   const mesh=new T.InstancedMesh(g,lit({side:T.DoubleSide,rim:.2,pars:"varying vec2 q;varying float tone;",vertexPars:"varying vec2 q;varying float tone;",vertexMain:`q=uv;tone=instanceMatrix[3].x;float w=uv.x*(.25+.2*uStorm);moved.z+=sin(uv.x*4.-uT*(5.+4.*uStorm)+uv.y*2.+tone)*w;moved.x*=1.-.06*uv.x;`,

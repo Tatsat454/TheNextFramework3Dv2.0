@@ -7,11 +7,15 @@ import { makeFrame, frame, onRoad } from "./road.js";
 // Twelve karts, one set of parts. Chassis, drivers and wheels are each drawn in
 // a single call; paint, trim and headgear come from per-kart attributes.
 // In a kart's own space x is right, y up and -z forward.
-const FIXED=0,PAINT=1,TRIM=2,LAMP=3,CLOTH=4;
+export const FIXED=0,PAINT=1,TRIM=2,LAMP=3,CLOTH=4;
 
-function parts(){
+// `fine` below 1 gives the same shapes with fewer sides, for bots seen from afar.
+// `wear` keeps a single set of headgear; without it all of them are built.
+export function parts(fine=1,wear=null){
+  const some=(n,least)=>Math.max(least,Math.round(n*fine));
   const P=[],N=[],C=[],G=[],I=[];
   const api={
+    fine,
     // Skin a list of closed loops into one smooth surface.
     skin(rings,color,kind=FIXED,{caps=true,gear=0}={}){
       const n=rings[0].length,g=new T.BufferGeometry(),p=rings.flat().flat(),ix=[];
@@ -31,17 +35,19 @@ function parts(){
       return api.skin(rows.map(([z,y,w,h])=>Array.from({length:n},(_,i)=>{const a=-i/n*6.2832;return [x+s(Math.cos(a),2/e)*w,y+s(Math.sin(a),2/e)*h,z];})),color,kind,{gear});
     },
     tube(points,r,color,kind=FIXED,{gear=0,sides=6,seg=8}={}){
+      sides=some(sides,3);seg=some(seg,2);
       const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),g=new T.TubeGeometry(curve,seg,1,sides),p=g.attributes.position,c=new T.Vector3();
       const at=typeof r==="function"?r:()=>r;
       for(let i=0;i<p.count;i++){const t=Math.floor(i/(sides+1))/seg;curve.getPointAt(t,c);const k=at(t);p.setXYZ(i,c.x+(p.getX(i)-c.x)*k,c.y+(p.getY(i)-c.y)*k,c.z+(p.getZ(i)-c.z)*k);}
       return api.geo(g,color,kind,{gear});
     },
     ball(x,y,z,r,color,kind=FIXED,{sx=1,sy=1,sz=1,gear=0,cut=null,rx=0,rz=0}={}){
-      const g=cut?new T.SphereGeometry(r,14,8,...cut):new T.SphereGeometry(r,12,8);
+      const g=cut?new T.SphereGeometry(r,some(14,5),some(8,4),...cut):new T.SphereGeometry(r,some(12,5),some(8,4));
       return api.geo(g.scale(sx,sy,sz).rotateX(rx).rotateZ(rz).translate(x,y,z),color,kind,{gear});
     },
     box(x,y,z,w,h,d,color,kind=FIXED,{rx=0,ry=0,rz=0,gear=0}={}){return api.geo(new T.BoxGeometry(w,h,d).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z),color,kind,{gear});},
     geo(g,color,kind=FIXED,{gear=0}={}){
+      if(wear!==null&&gear>0&&gear!==wear) return api;
       const base=P.length/3,p=g.attributes.position,n=g.attributes.normal,c=new T.Color(color);
       for(let i=0;i<p.count;i++){P.push(p.getX(i),p.getY(i),p.getZ(i));N.push(n.getX(i),n.getY(i),n.getZ(i));C.push(c.r,c.g,c.b,kind);G.push(gear);}
       for(const k of g.index?g.index.array:Array.from({length:p.count},(_,i)=>i)) I.push(base+k);
@@ -97,6 +103,30 @@ function chassis(){
   k.geo(new T.TorusGeometry(.185,.036,5,14).rotateX(-.55).translate(0,1.09,-.32),"#12131f");k.box(0,1.085,-.33,.30,.04,.02,STEEL,FIXED,{rx:-.55});k.ball(0,1.085,-.32,.055,GOLD);k.tube([[0,1.08,-.34],[0,.86,-.62]],.04,STEEL,FIXED,{seg:2,sides:6});
   return k.done();
 }
+// The bots' head: helmet, dark visor and one set of headgear each. The racers and
+// everyone who has come to watch them wear the same one.
+function head(k,Y,Z){
+  // Helmet: shell, visor, brow, crest stripe.
+  const X=0,n=(sides,least)=>Math.max(least,Math.round(sides*k.fine));
+  k.geo(new T.SphereGeometry(.385,n(20,5),n(13,6)).scale(1,.98,1.06).translate(X,Y,Z),"#ffffff",PAINT);
+  k.geo(new T.SphereGeometry(.397,n(16,5),n(5,2),Math.PI*1.12,Math.PI*.76,1.12,.62).scale(1,.98,1.07).translate(X,Y,Z),"#0a0e24");
+  k.geo(new T.SphereGeometry(.402,n(16,5),1,Math.PI*1.08,Math.PI*.84,1.03,.10).scale(1,.98,1.07).translate(X,Y,Z),WHITE,TRIM);
+  k.geo(new T.SphereGeometry(.398,n(14,5),n(3,1),Math.PI*1.10,Math.PI*.80,1.76,.42).scale(1,.98,1.07).translate(X,Y,Z),WHITE,TRIM);
+  k.geo(new T.SphereGeometry(.399,2,n(12,4),Math.PI/2-.17,.34,0,2.2).scale(1,.98,1.07).translate(X,Y,Z),WHITE,TRIM);
+  k.geo(new T.SphereGeometry(.399,2,n(6,2),Math.PI*1.5-.17,.34,0,1.02).scale(1,.98,1.07).translate(X,Y,Z),WHITE,TRIM);
+  for(const s of [-1,1]){if(k.fine>=.45) k.ball(s*.385,Y-.03,Z+.05,.10,GOLD,FIXED,{sx:.45});k.ball(s*.41,Y-.03,Z+.05,.055,"#46e8ff",LAMP,{sx:.45});}
+  // Headgear, one set each.
+  const top=Y+.33;
+  for(const s of [-1,1]){
+    k.skin([[0,.15],[.16,.10],[.33,.012]].map(([h,w])=>[[s*.21-w,top-.06+h*.96,Z],[s*.21,top-.06+h,Z+.07*(1-h*2.6)],[s*.21+w,top-.06+h*.96,Z],[s*.21,top-.06+h,Z-.07*(1-h*2.6)]]),"#ffffff",PAINT,{gear:1});
+    k.tube([[s*.30,top-.10,Z],[s*.52,top+.02,Z],[s*.56,top+.24,Z-.04],[s*.46,top+.38,Z-.08]],t=>.085*(1-t*.86),"#fff1d6",FIXED,{gear:3});
+    k.ball(s*.27,top-.01,Z,.135,"#ffffff",PAINT,{gear:5,sz:.6});k.ball(s*.27,top-.01,Z-.055,.08,WHITE,TRIM,{gear:5,sz:.6});
+    k.ball(s*.15,top+.26,Z+.05,.095,"#ffffff",PAINT,{gear:6,sy:3.1,sz:.7,rz:-s*.16});k.ball(s*.15,top+.26,Z+.005,.055,"#ffc4da",FIXED,{gear:6,sy:3.4,sz:.6,rz:-s*.16});
+    k.skin([[0,.16,.0],[.10,.13,.10],[.2,.06,.22],[.26,.01,.32]].map(([h,w,z])=>[[s*.36,Y+.10+h-w,Z+z],[s*(.36+h*1.3),Y+.10+h,Z+z+.06],[s*.36,Y+.10+h+w,Z+z],[s*(.36+h*1.3),Y+.10+h,Z+z-.06]]),WHITE,TRIM,{gear:7});
+  }
+  k.tube([[0,top-.03,Z+.08],[.02,top+.26,Z+.16]],.018,STEEL,FIXED,{gear:2,seg:3,sides:5});k.geo(new T.OctahedronGeometry(.10).scale(.8,1.4,.8).translate(.02,top+.38,Z+.18),"#ffd84a",LAMP,{gear:2});
+  k.skin(Array.from({length:9},(_,i)=>{const a=-.9+i*.30,h=.10+.19*Math.sin(Math.min(1,i/6)*2.2);const c=Math.cos(a),q=Math.sin(a);const at=r=>[Y+c*r,Z+q*r*1.06];const [y0,z0]=at(.34),[y1,z1]=at(.36+h);return [[-.055,y0,z0],[0,y1,z1],[.055,y0,z0]];}),WHITE,TRIM,{gear:4});
+}
 function driver(){
   const k=parts(),S="#343a60";
   const ring=(y,w,d,z)=>Array.from({length:10},(_,i)=>{const a=i/10*6.2832;return [Math.cos(a)*w,y,z+Math.sin(a)*d];});
@@ -109,26 +139,7 @@ function driver(){
     k.ball(s*.185,1.125,-.32,.092,WHITE,TRIM,{sy:.9});
     k.tube([[s*.17,.70,.15],[s*.22,.74,-.25],[s*.17,.60,-.62]],.115,S,FIXED,{seg:6});
   }
-  // Helmet: shell, visor, brow, crest stripe.
-  const X=0,Y=1.68,Z=.12;
-  k.geo(new T.SphereGeometry(.385,20,13).scale(1,.98,1.06).translate(X,Y,Z),"#ffffff",PAINT);
-  k.geo(new T.SphereGeometry(.397,16,5,Math.PI*1.12,Math.PI*.76,1.12,.62).scale(1,.98,1.07).translate(X,Y,Z),"#0a0e24");
-  k.geo(new T.SphereGeometry(.402,16,1,Math.PI*1.08,Math.PI*.84,1.03,.10).scale(1,.98,1.07).translate(X,Y,Z),WHITE,TRIM);
-  k.geo(new T.SphereGeometry(.398,14,3,Math.PI*1.10,Math.PI*.80,1.76,.42).scale(1,.98,1.07).translate(X,Y,Z),WHITE,TRIM);
-  k.geo(new T.SphereGeometry(.399,2,12,Math.PI/2-.17,.34,0,2.2).scale(1,.98,1.07).translate(X,Y,Z),WHITE,TRIM);
-  k.geo(new T.SphereGeometry(.399,2,6,Math.PI*1.5-.17,.34,0,1.02).scale(1,.98,1.07).translate(X,Y,Z),WHITE,TRIM);
-  for(const s of [-1,1]){k.ball(s*.385,Y-.03,Z+.05,.10,GOLD,FIXED,{sx:.45});k.ball(s*.41,Y-.03,Z+.05,.055,"#46e8ff",LAMP,{sx:.45});}
-  // Headgear, one set each.
-  const top=Y+.33;
-  for(const s of [-1,1]){
-    k.skin([[0,.15],[.16,.10],[.33,.012]].map(([h,w])=>[[s*.21-w,top-.06+h*.96,Z],[s*.21,top-.06+h,Z+.07*(1-h*2.6)],[s*.21+w,top-.06+h*.96,Z],[s*.21,top-.06+h,Z-.07*(1-h*2.6)]]),"#ffffff",PAINT,{gear:1});
-    k.tube([[s*.30,top-.10,Z],[s*.52,top+.02,Z],[s*.56,top+.24,Z-.04],[s*.46,top+.38,Z-.08]],t=>.085*(1-t*.86),"#fff1d6",FIXED,{gear:3});
-    k.ball(s*.27,top-.01,Z,.135,"#ffffff",PAINT,{gear:5,sz:.6});k.ball(s*.27,top-.01,Z-.055,.08,WHITE,TRIM,{gear:5,sz:.6});
-    k.ball(s*.15,top+.26,Z+.05,.095,"#ffffff",PAINT,{gear:6,sy:3.1,sz:.7,rz:-s*.16});k.ball(s*.15,top+.26,Z+.005,.055,"#ffc4da",FIXED,{gear:6,sy:3.4,sz:.6,rz:-s*.16});
-    k.skin([[0,.16,.0],[.10,.13,.10],[.2,.06,.22],[.26,.01,.32]].map(([h,w,z])=>[[s*.36,Y+.10+h-w,Z+z],[s*(.36+h*1.3),Y+.10+h,Z+z+.06],[s*.36,Y+.10+h+w,Z+z],[s*(.36+h*1.3),Y+.10+h,Z+z-.06]]),WHITE,TRIM,{gear:7});
-  }
-  k.tube([[0,top-.03,Z+.08],[.02,top+.26,Z+.16]],.018,STEEL,FIXED,{gear:2,seg:3,sides:5});k.geo(new T.OctahedronGeometry(.10).scale(.8,1.4,.8).translate(.02,top+.38,Z+.18),"#ffd84a",LAMP,{gear:2});
-  k.skin(Array.from({length:9},(_,i)=>{const a=-.9+i*.30,h=.10+.19*Math.sin(Math.min(1,i/6)*2.2);const c=Math.cos(a),q=Math.sin(a);const at=r=>[Y+c*r,Z+q*r*1.06];const [y0,z0]=at(.34),[y1,z1]=at(.36+h);return [[-.055,y0,z0],[0,y1,z1],[.055,y0,z0]];}),WHITE,TRIM,{gear:4});
+  head(k,1.68,.12);
   // Scarf tails; the shader makes them stream.
   for(const s of [-1,1]){
     const p=[],ix=[];for(let i=0;i<=9;i++){const t=i/9,w=.085+.05*t;for(const e of [-1,1]) p.push(s*.10+e*w+s*t*.10,1.36-.10*t+(e>0?.03:0),.30+t*1.15);if(i<9){const b=i*2;ix.push(b,b+1,b+2,b+1,b+3,b+2,b,b+2,b+1,b+1,b+2,b+3);}}
@@ -136,6 +147,25 @@ function driver(){
   }
   return k.done();
 }
+// A bot on its feet, for the stands. It faces -z like the racers. Its arms are
+// marked -1 (right) and -2 (left) so that the shader can raise them.
+export function standing(fine,wear){
+  const k=parts(fine,wear),near=fine>=.45,S="#343a60",sides=Math.max(6,Math.round(12*fine));
+  const ring=(y,w,d)=>Array.from({length:sides},(_,i)=>{const a=i/sides*6.2832;return [Math.cos(a)*w,y,Math.sin(a)*d];});
+  k.skin([ring(.34,.17,.15),ring(.46,.25,.21),ring(.60,.27,.22)],S);
+  k.skin([ring(.60,.275,.225),ring(.74,.25,.20),ring(.84,.15,.14)],"#ffffff",PAINT,{caps:false});
+  k.geo(new T.CylinderGeometry(.19,.21,.10,sides,1,true).translate(0,.85,0),WHITE,TRIM);
+  for(const s of [-1,1]){
+    k.geo(new T.CylinderGeometry(.095,.085,.34,Math.max(4,Math.round(8*fine)),1,true).translate(s*.13,.27,0),S);
+    if(near) k.ball(s*.14,.10,-.05,.14,WHITE,TRIM,{sy:.75,sz:1.35});else k.box(s*.14,.09,-.05,.21,.18,.34,WHITE,TRIM);
+    const arm=s>0?-1:-2;
+    k.tube([[s*SHOULDER[0],SHOULDER[1],0],[s*SHOULDER[0],SHOULDER[1]-.24,0],[s*SHOULDER[0],SHOULDER[1]-.46,0]],t=>.088-.018*t,S,FIXED,{seg:3,gear:arm});
+    if(near) k.ball(s*SHOULDER[0],SHOULDER[1]-.52,0,.10,WHITE,TRIM,{gear:arm});else k.geo(new T.OctahedronGeometry(.13).translate(s*SHOULDER[0],SHOULDER[1]-.52,0),WHITE,TRIM,{gear:arm});
+  }
+  head(k,1.17,0);
+  return k.done();
+}
+export const SHOULDER=[.25,.74];
 const RIM=.5;
 function wheel(){
   const k=parts();

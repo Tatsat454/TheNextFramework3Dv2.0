@@ -276,10 +276,10 @@ export function createIslandLife(terrain,colliders,avoid){
   for(let i=0;i<650;i++){
     const x=97+rng()*154,z=-201+rng()*131;
     if(h(x,z)<4||terrain.slopeAt(x,z)>.12||terrain.pathAt(x,z)>.01) continue;
-    const color=["#ffd866","#fff7df","#f66752","#9093ff"][i%4];
+    const color=["#ffd866","#fff7df","#f66752","#9093ff"][i%4], paved=avoid.some(a=>Math.hypot(x+1.5-a.x,z+1.5-a.z)<a.radius);
     for(let j=0;j<8;j++){
       const a=x+3*rng(),b=z+3*rng();
-      put("leaf",[a,h(a,b)+.53,b],[.235,.19,.22],color);
+      if(!paved) put("leaf",[a,h(a,b)+.53,b],[.235,.19,.22],color);
     }
   }
   lakeShore(terrain,put,colliders,f.lake,8602);

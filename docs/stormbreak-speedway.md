@@ -1,6 +1,6 @@
 # Stormbreak Speedway
 
-A three-lap kart race above the clouds, reached through the storm gate beside Market Row. This file explains how the course is put together, so it can be changed without breaking it.
+A three-lap kart race above the clouds, reached through the storm gate in its own arena on the north-eastern headland. This file explains how the course is put together, so it can be changed without breaking it.
 
 ## The lap
 
@@ -58,7 +58,10 @@ All in `src/world/raceway/`.
 | `sky.js`, `air.js`, `world.js` | Sky, light, weather and everything that moves |
 | `karts.js`, `effects.js`, `rig.js`, `post.js` | Karts, particles, camera and final picture |
 | `hud.js`, `audio.js`, `board.js`, `index.js` | Screens, sound, leaderboard and the race itself |
-| `portal.js` | The gate on the island |
+| `portal.js` | The gate on the island, with its live view into the course |
+| `grounds.js` | The arena around the gate: floor, stands, storm, and the list of everything solid |
+| `bots.js` | The bots in every stand, dressed like the twelve racers |
+| `poster.js` | The course map and the times on the arena's two boards |
 
 `track.js`, `sim.js` and `rivals.js` do not use Three.js, so they also run in the tests and on the server.
 
