@@ -253,7 +253,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
     if(auto){advance(me,auto.think(me));if(me.done) coast(me);}
     else{const input=readInput();inputs.push(input);advance(me,input);}
     pack.step(me);
-    for(const k of pack.pack) if(k.r.done){k.time=k.r.time;coast(k.r);}
+    for(const k of pack.pack) if(k.r.done){k.time||=k.r.time;coast(k.r);}
     if(ghost&&!ghost.over){keep(ghost.r,ghostOld);const input=ghost.inputs[ghost.at=(ghost.at??-1)+1];if(input===undefined||ghost.r.done) ghost.over=true;else advance(ghost.r,input);}
     react(me,karts.state[0],true);pack.pack.forEach((k,i)=>react(k.r,karts.state[i+1],false));
     if(auto) return;
@@ -340,15 +340,17 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
   const inside=new T.Matrix4(),seen=new T.Matrix4(),peek=new T.PerspectiveCamera(),up=new T.Vector3(0,1,0),TIP=new T.Matrix4().makeRotationX(.23);let turn=0; // tipped back, so the sky shows from the island's high camera
   function preview(from,gate,buffer,dt){
     if(!world||!karts||active) return false;
-    if(turn++%2) return true;
+    if(turn++%3) return true;
     frame(ROADS[0],LENGTH-52,f);inside.makeBasis(a.copy(f.t).cross(up).normalize(),up,b.copy(f.t).setY(0).normalize().negate()).multiply(TIP).setPosition(f.p.addScaledVector(up,4.2));
-    if(phase!=="gate"){reset();phase="gate";for(let i=0;i<COUNTDOWN;i++) pack.step(pack.pack[2].r);}
+    const fresh=phase!=="gate"; // one set of shadows is enough for a still view
+    if(fresh){reset();phase="gate";for(let i=0;i<COUNTDOWN;i++) pack.step(pack.pack[2].r);}
     peek.copy(from,false);peek.matrixAutoUpdate=false;seen.copy(gate).invert().multiply(from.matrixWorld);peek.matrix.multiplyMatrices(inside,seen);peek.matrix.decompose(peek.position,peek.quaternion,peek.scale);
     peek.near=.3;peek.far=5000;peek.updateProjectionMatrix();peek.updateMatrixWorld(true);
     pack.pack.forEach((q,i)=>Object.assign(pose[i+1],q.r));pose[0]={...me};karts.update(dt*2,pose);
-    const cast=world.light.sun.castShadow;tags.update([],peek,false);rush.update(0,0);
+    tags.update([],peek,false);rush.update(0,0);
     world.update(dt*2,peek,f.p,{storm:.05,racer:me,tick:0});
-    renderer.setRenderTarget(buffer);renderer.render(scene,peek);renderer.setRenderTarget(null);world.light.sun.castShadow=cast;
+    const auto=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=auto&&fresh;
+    renderer.setRenderTarget(buffer);renderer.render(scene,peek);renderer.setRenderTarget(null);renderer.shadowMap.autoUpdate=auto;
     return true;
   }
 
@@ -358,7 +360,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
       set quality(q){quality=q;locked=true;resize();},get quality(){return quality;},get state(){return {phase,paused,quality,place,tick:me.tick,lap:me.lap,road:me.road,s:me.s,x:me.x,v:me.v,h:me.h,gate:me.gate,boost:me.boost,tank:me.tank,fall:me.fall,done:me.done};},
       get world(){return world;},get karts(){return karts;},get pack(){return pack;},get me(){return me;},camera,renderer,scene,
       // Skip ahead with the autopilot at the wheel.
-      run(ticks,index=2){const think=pilot(index);for(let i=0;i<ticks&&phase==="race";i++){const input=think(me);keep(me,old[0]);inputs.push(input);advance(me,input);pack.step(me);for(const q of pack.pack) if(q.r.done){q.time=q.r.time;coast(q.r);}if(me.done) finish();}air.uStorm.value=weather(me);rig.begin();hold=0;return this.state;},
+      run(ticks,index=2){const think=pilot(index);for(let i=0;i<ticks&&phase==="race";i++){const input=think(me);keep(me,old[0]);inputs.push(input);advance(me,input);pack.step(me);for(const q of pack.pack) if(q.r.done){q.time||=q.r.time;coast(q.r);}if(me.done) finish();}air.uStorm.value=weather(me);rig.begin();hold=0;return this.state;},
       pilot(on,index=2){const think=pilot(index);robot=on?()=>think(me):null;}
     }
   };

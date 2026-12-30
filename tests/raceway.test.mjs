@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROADS, LENGTH, LAPS, main, branches, GATES, SECTIONS, COLLAPSE, CHASM, FISTS, PADS, CRYSTALS, sectionAt } from "../src/world/raceway/track.js";
+import { cover, ROADS, LENGTH, LAPS, main, branches, GATES, SECTIONS, COLLAPSE, CHASM, FISTS, PADS, CRYSTALS, sectionAt } from "../src/world/raceway/track.js";
 import { racer, advance, packInput, encode, decode, replay, clock, cleanName, challengeHash, readChallenge, distance, fist, gust, gustComing, collapsed, forkOpen, MAX_TICKS, MAX_RUN, COLLAPSE_WARNING, RIDER } from "../src/world/raceway/sim.js";
 import { RIVALS, soloRun, createPack, pilot } from "../src/world/raceway/rivals.js";
 import { onRequestGet, onRequestPost } from "../functions/api/race.js";
@@ -230,4 +230,13 @@ test("no scenery stands in the race gate or its approach",()=>{
     const across=dx*Math.cos(facing)-dz*Math.sin(facing), ahead=dx*Math.sin(facing)+dz*Math.cos(facing);
     assert.ok(Math.abs(across)>4.7+c.radius || ahead<-8 || ahead>16,`blocked at ${c.x}, ${c.z}`);
   }
+});
+
+test("it rains everywhere except under a roof",()=>{
+  const {tunnel,"tunnel-end":end}=ROADS[0].marks,passage=ROADS.findIndex(r=>r.id==="passage");
+  assert.equal(cover(0,(tunnel+end)/2),1);
+  assert.equal(cover(0,tunnel-1),0);
+  assert.equal(cover(0,end+1),0);
+  assert.equal(cover(passage,140),1);
+  ROADS.forEach((road,i)=>{if(i&&i!==passage) assert.equal(cover(i,road.n/2),0);});
 });

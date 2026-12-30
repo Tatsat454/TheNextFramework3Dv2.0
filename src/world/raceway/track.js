@@ -224,6 +224,10 @@ const branches=[
     shape:{gaps:[["lift","drop",9]],open:[["lift","drop",-1],["lift","drop",1]],left:[[0,LANE],["lift",7],["drop",9]],right:[[0,LANE],["lift",7],["drop",9]],carry:[[0,.5],["lift",.75],["drop",.5]]}})
 ];
 export const ROADS=[main,...branches];
+// Under a roof the rain cannot reach you: 0 in the open, 1 in Thunder Tunnel and Temple Passage.
+export const PASSAGE_ROOF=[44,236];
+const sheltered=(s,from,to)=>Math.max(0,Math.min(1,(s-from)/16,(to-s)/16));
+export const cover=(road,s)=>road===0?sheltered(s,main.marks.tunnel,main.marks["tunnel-end"]):branches[road-1]?.id==="passage"?sheltered(s,...PASSAGE_ROOF):0;
 export { main, branches };
 export const LENGTH=main.n;
 

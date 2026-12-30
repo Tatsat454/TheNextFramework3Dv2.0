@@ -1,6 +1,7 @@
 import * as T from "three";
 import { air, lit, shine, texture, dice, noise3, texturesReady } from "./air.js";
 import { createLand, roadsNear, crowded, M } from "./land.js";
+import { cover } from "./track.js";
 import { createSky, EYE } from "./sky.js";
 import { createRoads } from "./road.js";
 import { createWater, createCrystals, createArcs, createSigns, hot } from "./kit.js";
@@ -58,7 +59,7 @@ export function createWorld(scene){
     air.uT.value+=dt;
     const s=air.uStorm.value+=(storm-air.uStorm.value)*(snap?1:1-Math.exp(-dt*.28));
     air.uGust.value+=(gust-air.uGust.value)*(snap?1:1-Math.exp(-dt*5));
-    air.uRain.value=T.MathUtils.clamp((s-.3)*1.45,0,1);
+    air.uRain.value=T.MathUtils.clamp((s-.3)*1.45,0,1)*(1-(racer?cover(racer.road,racer.s):0));
     if(wind) sky.near.side.value.copy(wind);
     // The shadow box walks with the kart in whole texels, so edges never crawl.
     const step=RANGE*2/sun.shadow.mapSize.x;look.copy(air.uSun.value);side.set(0,1,0).cross(look).normalize();rise.crossVectors(look,side);

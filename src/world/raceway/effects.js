@@ -77,7 +77,7 @@ export function createRush(camera,count=80){
       float ang=seed.x*6.2832,r=2.8+seed.y*3.6,z=fract(seed.z+t*(1.5+seed.y));
       vec3 q=vec3(cos(ang)*r+position.x*(1.+2.*power),sin(ang)*r*.8+position.y,mix(-34.,2.,z)+position.z*(3.+8.*power));
       a=smoothstep(0.,.3,z)*(1.-smoothstep(.8,1.,z));gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);}`,
-    fragmentShader:"uniform float power;varying float a;void main(){gl_FragColor=vec4(vec3(.8,1.05,1.5)*a*power*.36,1.);}"});
+    fragmentShader:"uniform float power;varying float a;void main(){gl_FragColor=vec4(vec3(.8,1.05,1.5)*a*power*.22,1.);}"});
   const mesh=new T.InstancedMesh(g,mat,count);mesh.frustumCulled=false;mesh.renderOrder=9;camera.add(mesh);
   return {update(dt,power){mat.uniforms.t.value+=dt;mat.uniforms.power.value+=(power-mat.uniforms.power.value)*Math.min(1,dt*7);mesh.visible=mat.uniforms.power.value>.02;}};
 }

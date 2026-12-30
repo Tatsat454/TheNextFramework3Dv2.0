@@ -52,7 +52,7 @@
 
 .race .race-go{display:inline-block;padding:12px 40px 13px;font-size:clamp(22px,3.2vh,30px);font-weight:800;font-style:italic;color:var(--ink);background:var(--volt);clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%);transition:background .15s,translate .15s}
 .race .race-go:hover{background:#fff;translate:4px 0}
-.race .race-go:focus-visible{outline:0;background:#fff;box-shadow:none}
+.race .race-go:focus-visible{outline:0;box-shadow:inset 0 -6px 0 #fff}.race .race-go:hover:focus-visible{box-shadow:inset 0 -6px 0 var(--volt)}
 .race-start,.race-result{position:absolute;inset:0;overflow:auto;touch-action:pan-y;display:grid;padding:clamp(56px,9vh,96px) clamp(18px,5vw,84px) clamp(20px,5vh,56px)}
 .race-start{grid-template-columns:minmax(0,1fr) minmax(240px,320px);gap:30px;align-items:end;background:linear-gradient(78deg,rgba(19,10,46,.88) 0,rgba(19,10,46,.55) 34%,transparent 62%)}
 .race-start .race-logo{display:block;width:clamp(260px,40vw,560px);margin:0 0 0 -2%}

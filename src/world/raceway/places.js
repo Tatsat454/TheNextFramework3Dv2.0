@@ -1,6 +1,6 @@
 import * as T from "three";
 import { lit, shine, texture, dice, noise3, GLOW } from "./air.js";
-import { main, branches, LENGTH, CHASM } from "./track.js";
+import { main, branches, LENGTH, CHASM, PASSAGE_ROOF } from "./track.js";
 import { M, B, m, clamp } from "./land.js";
 import { frame, makeFrame, onRoad, sweep } from "./road.js";
 import { Kit, hot } from "./kit.js";
@@ -220,7 +220,7 @@ function temple(w){
 }
 // Temple Passage: a rough tunnel through the hill, lit by what grows in it.
 function cave(w,r){
-  const P=B.passage,from=PASSAGE_IN,to=236,rock=w.ground;
+  const P=B.passage,[from,to]=PASSAGE_ROOF,rock=w.ground;
   const ring=(s,out)=>{const list=[],n=13;for(let i=0;i<=n;i++){const a=Math.PI*(1.09-1.18*i/n),k=(out?10.8:8.3)+(out?2.6:1.5)*noise3(Math.cos(a)*1.8+s*.045,Math.sin(a)*1.8,s*.05+(out?9:0))+(out?1.2:0)*Math.sin(a);list.push([Math.cos(a)*k,Math.max(-2.6,Math.sin(a)*k*.92)]);}return list;};
   for(const out of [false,true]){
     const g=sweep(P,from,to,4,s=>{const c=ring(s,out),q=[];for(let i=0;i<c.length-1;i++) q.push(out?[...c[i],...c[i+1],2]:[...c[i+1],...c[i],2]);return q;});
@@ -233,7 +233,6 @@ function cave(w,r){
   }
   for(let s=from+10;s<to-6;s+=7){const k=(s/7|0)%2?1:-1,[x,y,z]=xyz(P,s,k*r.between(6.1,6.8),-.2);w.crystals.cluster(x,y,z,r.between(1,2),["#4dffb8","#a45cff","#46e8ff"][(s/7|0)%3],5,r);}
 }
-const PASSAGE_IN=44;
 
 // ---- 4. Lightning Bridge ---------------------------------------------------
 function bridge(w){
