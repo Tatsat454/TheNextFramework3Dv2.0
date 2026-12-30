@@ -20,8 +20,8 @@ export function createSparks(scene,count=1100){
     pars:"uniform sampler2D puff;varying vec4 vTone;varying vec2 vK;",
     surface:`vec2 q=vUv*2.-1.;float r=length(q),k=vK.x;c=vTone.rgb;a=0.;
       if(vK.y<.5){float e=(1.-abs(q.x))*(1.-abs(q.y));c*=e*(1.-k)*1.6;}
-      else if(vK.y<1.5){float l=texture2D(puff,(vUv*.94+.03)*.5).r;a=smoothstep(.1,.75,l)*(1.-k)*(1.-k)*.5*smoothstep(1.,.35,r)*smoothstep(1.5,7.,length(vW-cameraPosition));c=mix(c,skyColor(vec3(0.,.4,.6))*1.2,.45)*(.6+.6*l)*a;}
-      else if(vK.y<2.5){float w=smoothstep(.30,.0,abs(r-.82)-.02)*step(r,1.);c*=w*w*(1.-k)*(1.-k)*2.;}
+      else if(vK.y<1.5){float l=texture2D(puff,(vUv*.94+.03)*.5).r;a=smoothstep(.1,.75,l)*(1.-k)*(1.-k)*.5*(1.-smoothstep(.35,1.,r))*smoothstep(1.5,7.,length(vW-cameraPosition));c=mix(c,skyColor(vec3(0.,.4,.6))*1.2,.45)*(.6+.6*l)*a;}
+      else if(vK.y<2.5){float w=(1.-smoothstep(.0,.30,abs(r-.82)-.02))*step(r,1.);c*=w*w*(1.-k)*(1.-k)*2.;}
       else{float e=max(0.,1.-r);float star=max(0.,1.-abs(q.x*q.y)*22.)*e;c*=(star+e*e*.8)*1.8;}
       if(max(c.r,max(c.g,c.b))<.004&&a<.004)discard;`});
   Object.assign(mat,{transparent:true,depthWrite:false,premultipliedAlpha:true});

@@ -10,7 +10,7 @@ function mapMarkup(){
   const parts=SECTIONS.map((q,i)=>`<path stroke="${q.color}" d="${path(main,q.from,i<5?SECTIONS[i+1].from:LENGTH-2)}"/>`).join("");
   return `<svg class="race-map" viewBox="${box}" aria-hidden="true"><g class="race-cuts">${ROADS.slice(1).map(r=>`<path d="${path(r,0,r.n-1)}"/>`).join("")}</g><path class="race-under" d="${path(main,0,LENGTH-1)}Z"/><g class="race-line">${parts}</g><g class="race-dots"></g></svg>`;
 }
-const KEYS=[["W","Accelerate"],["A D","Steer"],["Space","Hold to drift, tap to hop"],["Shift","Boost"],["S","Brake"]];
+const KEYS=[["W","Accelerate"],["A D","Steer"],["Space","Hold to drift, tap to hop"],["E or Shift","Boost"],["S","Brake"]];
 const TOUCH=[["Left thumb","Steer"],["Drift","Hold through a bend"],["Boost","Spend your charge"]];
 
 export function createHud(on){
@@ -40,7 +40,7 @@ export function createHud(on){
       <div class="race-board"><h3></h3><ol></ol><p></p></div>
     </div>
     <div class="race-pause" hidden><h2>Paused</h2>
-      <button type="button" class="race-go" data-do="pause">Resume</button><button type="button" data-do="race">Restart</button><button type="button" data-do="leave">Back to the island</button></div>
+      <button type="button" class="race-go" data-do="pause">Resume</button><button type="button" data-do="race">Restart <kbd>R</kbd></button><button type="button" data-do="leave">Back to the island</button></div>
     <div class="race-result" hidden>
       <div class="race-mine"><strong class="race-final"></strong><p class="race-clock"></p><p class="race-verdict"></p>
         <form><label>Name for the board<input name="name" maxlength="14" autocomplete="nickname" required></label><button type="submit">Post time</button></form>
@@ -54,7 +54,7 @@ export function createHud(on){
   const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)],put=(n,t)=>{if(n.textContent!==t) n.textContent=t;};
   const el={place:$(".race-place b"),th:$(".race-place i"),lap:$(".race-lap"),time:$(".race-time b"),gap:$(".race-time span"),speed:$(".race-speed b"),tank:$(".race-tank i"),alert:$(".race-alert"),word:$(".race-alert span"),call:$(".race-call"),section:$(".race-section"),dots:$(".race-dots"),load:$(".race-load"),form:$("form"),note:$(".race-note")};
   let callTimer=0,sectionTimer=0,rank=0;
-  root.addEventListener("click",e=>{const a=e.target.closest("[data-do]")?.dataset.do;if(a) on[a]();});
+  root.addEventListener("click",e=>{const b=e.target.closest("[data-do]");if(!b) return;on[b.dataset.do]();if(root.dataset.phase==="race"&&$(".race-pause").hidden) b.blur();}); // or the next hop would press it again
   el.form.onsubmit=e=>{e.preventDefault();on.submit(el.form.elements.name.value);};
   const list=(node,rows)=>node.replaceChildren(...rows.map(({name,value,color,mine,place})=>{const li=document.createElement("li"),n=document.createElement("span"),t=document.createElement("b");n.textContent=name;t.textContent=value;if(color) li.style.setProperty("--kart",color);li.append(n,t);li.classList.toggle("mine",!!mine);if(place) li.value=place;return li;}));
   return {

@@ -173,7 +173,7 @@ function skinMaterial(){
     glow+=vInk.rgb*vec3(.42,.36,.62)*.16;`});
 }
 const ghostly=color=>shine({haze:.2,side:T.FrontSide,uniforms:{tone:{value:new T.Color(color)},shown:{value:1}},vertexPars:VERTEX+"varying vec3 vO;",vertexMain:`${MOVE}world=wm*vec4(moved,1.);vO=position;`,
-  pars:"uniform vec3 tone;uniform float shown;varying vec3 vO;",surface:`vec3 e=normalize(cameraPosition-vW),n=normalize(cross(dFdx(vW),dFdy(vW)));float f=pow(1.-abs(dot(e,n)),1.5);
+  pars:"uniform vec3 tone;uniform float shown;varying vec3 vO;",surface:`vec3 e=normalize(cameraPosition-vW),n=normalize(cross(dFdx(vW),dFdy(vW))+1e-12);float f=pow(clamp(1.-abs(dot(e,n)),0.,1.),1.5);
     c=tone*(f*1.1+.10+.35*smoothstep(.9,1.,fract(vO.y*2.4-uT*.7)))*shown;`});
 
 export const TIER=["#ffffff",GLOW.cyan,"#ff9a3d","#c26bff"];

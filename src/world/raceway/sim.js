@@ -1,6 +1,6 @@
 import {
   COURSE, LAPS, LENGTH, ROADS, main, branches, GATES, PADS, CRYSTALS, CHASM, FISTS, COLLAPSE,
-  WINDS, STRIKES, PASSAGE_WALL, inside, wrap
+  WINDS, STRIKES, PASSAGE_WALL, LANE, inside, wrap
 } from "./track.js";
 
 // One kart is a road, a distance along it, an offset across it and a heading.
@@ -111,17 +111,28 @@ export function edge(r,road,side,s=r.s){
   if(road!==main || r.lap>1) return w;
   const b=branches[RIDER-1];
   if(side===b.side && s>b.from-60 && s<=b.from+1) return Math.min(w,8.5);
-  if(side===b.joinSide && s>=b.to-1 && s<b.to+50) return Math.min(w,8.5);
   return w;
 }
 const openEdge=(road,side,s)=>{
   for(const [a,b,k] of road.open) if(k===side && s>a && s<b) return true;
   return false;
 };
+const overGap=(road,s)=>{
+  for(const [a,b] of road.gaps) if(s>a-1 && s<b+1) return true;
+  return false;
+};
 const magnetic=(road,s)=>{
   for(const [a,b] of road.magnet) if(s>a && s<b) return true;
   return false;
 };
+// Where the road splits, a wedge parts the traffic: [its middle, half its width with room for a kart].
+const NOSE=ROADS.map((b,k)=>{
+  if(!k) return null;
+  const w=(b.side<0?main.wl:main.wr)[b.from+2], far=b.out*b.side-LANE;
+  return [(w+far)/2,(far-w)/2+KART];
+});
+export const WEDGE=10; // metres of it before the split
+const PART=5; // and the kart starts moving over this far ahead of its tip, so its flank clears the point
 const HOLES=COLLAPSE.map(c=>[c.from-60,c.to]);
 const UNSAFE=[...main.gaps.map(([a,b])=>[a-150,b+10]),[CHASM.from-16,CHASM.to+8],...COLLAPSE.map(c=>[c.from-12,c.to+8])];
 
@@ -130,7 +141,14 @@ function drop(r){
   r.events.push("fall");
 }
 function rescue(r){
-  r.road=r.safeRoad; r.s=r.safeS; r.x=0; r.th=0; r.v=18; r.h=2.6; r.vh=0; r.air=1; r.fall=0; r.stun=0;
+  r.road=r.safeRoad; r.s=r.safeS;
+  // Come back in line with whatever holds: the ledge along the chasm, the sound half of a broken road.
+  r.x=0;
+  if(!r.road){
+    if(r.s>CHASM.from-70 && r.s<CHASM.to) r.x=-7;
+    if(r.lap===LAPS) for(const c of COLLAPSE) if(r.s>c.from-70 && r.s<c.to) r.x=c.x0>-50?-3.5:3.5;
+  }
+  r.th=0; r.v=18; r.h=2.6; r.vh=0; r.air=1; r.fall=0; r.stun=0;
   r.boost=40; r.force=10; r.shield=130; r.steer=0;
   r.events.push("rescue");
 }
@@ -163,7 +181,7 @@ export function advance(r,input){
   let road=ROADS[r.road];
   const before=progress(r), s=r.s;
   const turn=at(road,"turn",s), slope=at(road,"ty",s), up=at(road,"uy",s), crest=at(road,"crest",s), carry=at(road,"carry",s);
-  const mag=magnetic(road,s), flying=r.h>0;
+  const mag=magnetic(road,s), flying=r.h>0, riding=flying && r.road===RIDER && s>road.gaps[0][0]; // carried by the updraft
 
   // ---- Steering and drifting
   if(r.stun) r.stun--;
@@ -190,7 +208,7 @@ export function advance(r,input){
   if(flying) yaw*=.45;
   const c=cos(r.th), n=sin(r.th), squeeze=1-turn*r.x;
   const ds=v*c/(squeeze<.35?.35:squeeze)*dt;
-  r.th+=yaw*dt-turn*ds*(flying?1:1-carry);
+  r.th+=yaw*dt-(riding?r.th*2.2*dt:turn*ds*(flying?1:1-carry)); // the updraft turns with the rings
   if(!r.drift && steer<.1 && steer>-.1) r.th-=r.th*1.5*dt; // let go and the kart straightens up
   if(r.th>PI) r.th-=2*PI; else if(r.th<-PI) r.th+=2*PI;
 
@@ -214,6 +232,7 @@ export function advance(r,input){
   // ---- Moving along and across the road
   r.s+=ds;
   r.x+=v*n*dt;
+  if(riding) r.x-=r.x*.9*dt;
   r.wind=0;
   if(!r.road && !mag && inside(WINDS,r.s) && !(r.lap===LAPS && inside(HOLES,r.s))){
     r.wind=gust(r.tick,r.lap);
@@ -223,8 +242,12 @@ export function advance(r,input){
   // ---- Leaving and joining roads
   if(!r.road){
     for(let k=1;k<ROADS.length;k++){
-      const b=ROADS[k];
-      if(s<b.from && r.s>=b.from && r.s<b.from+6 && r.x*b.side>(b.out*b.side-6) && forkOpen(r,k)){
+      const b=ROADS[k], [nose,half]=NOSE[k];
+      if(r.s>b.from-WEDGE-PART && r.s<b.from+1.5 && s<b.from+1.5 && forkOpen(r,k)){
+        const past=Math.min(WEDGE,r.s-b.from+WEDGE), reach=past<0?KART*(past+PART)/PART:KART+(half-KART)*past/WEDGE, off=r.x*b.side-nose;
+        if(off<reach && off>-reach) r.x=b.side*(nose+(off<0?-reach:reach));
+      }
+      if(s<b.from && r.s>=b.from && r.s<b.from+6 && r.x*b.side>nose && forkOpen(r,k)){
         r.road=k; r.s-=b.from; r.x-=b.out; road=b;
         r.events.push("branch"); break;
       }
@@ -245,11 +268,14 @@ export function advance(r,input){
   // ---- Edges
   const side=r.x<0?-1:1, wide=edge(r,road,side), over=r.x*side-wide;
   if(over>-KART){
-    if(!mag && r.h<4 && !r.shield && openEdge(road,side,r.s)){ // a kart just rescued cannot slide straight off again
-      if(over>.5 && !flying){ r.h=-.01; r.vh=0; drop(r); return r; }
-    }else if(r.h<5){
-      const hit=v*n*side;
-      r.x=side*(wide-KART);
+    // An open edge lets you off, except while a kart is still shielded, in mid-jump, or with its flank about to meet the end of the next wall.
+    if(!mag && !r.shield && openEdge(road,side,r.s) && !overGap(road,r.s) && (over>.5 || openEdge(road,side,r.s+9))){
+      if(over>.5 && !flying || over>2.5){ r.h=Math.min(r.h,-.01); r.vh=0; drop(r); return r; }
+    }else{
+      // A wall holds at any height, so no jump can clear it. Where the road narrows it carries the kart in with it.
+      const hit=v*n*side, was=edge(r,road,side,s), closing=r.s>s&&r.s-s<4&&was>wide?was-wide:0;
+      if(over-closing>1.6){ drop(r); return r; } // already out past an open edge where this wall begins: a fall, not a way back in
+      r.x=side*Math.max(wide-KART,r.x*side-.3-closing-(hit>0?hit*dt:0));
       if(hit>0){
         r.v-=hit*(hit>9?.62:.3);
         r.th*=-.22;
@@ -262,20 +288,21 @@ export function advance(r,input){
 
   // ---- Up and down
   const solid=ground(r), lift=mag?-60:-GRAVITY*up-v*v*crest;
-  if(solid && r.h<=0 && r.v>12) for(const [a,,power] of road.gaps) if(s<a-1 && r.s>=a-1){ r.h=.01; r.vh=power; r.air=0; r.events.push("jump"); }
+  // The ramp throws everyone the same way, even a kart that has just skipped off the crest before it.
+  if(solid && r.h<1.5 && r.v>12) for(const [a,,power] of road.gaps) if(s<a-1 && r.s>=a-1){ r.h=r.h>.01?r.h:.01; r.vh=power; r.air=0; r.events.push("jump"); }
   if(r.h>0 || !solid || (lift>7 && v>22 && !mag)){
     if(road===ROADS[RIDER] && !solid) r.vh+=((1.6-r.h)*16-r.vh*5)*dt; // carried by the updraft
     else r.vh+=(solid && r.h<=0 ? Math.max(0,lift) : lift)*dt;
     r.h+=r.vh*dt;
     r.air++;
     if(r.h<=0){
-      if(solid && r.h>-1.7){
+      if(solid && r.h>-1.2){
         if(r.air>14) r.events.push("land");
         if(r.trick){ kick(r,46,13); r.events.push("flair"); }
-        r.h=0; r.vh=0; r.air=0; r.trick=0;
-      }else if(r.h<-1.7){ drop(r); return r; }
+        r.h=r.h<-.15?r.h:0; r.vh=0; r.air=0; r.trick=0;
+      }else if(r.h<-1.2){ drop(r); return r; }
     }
-  }else{ r.h=0; r.vh=0; r.air=0; }
+  }else{ r.h=r.h<-.15?r.h+.15:0; r.vh=0; r.air=0; } // clipped the lip: climb on to it, not a sudden pop
 
   // ---- Things on the road
   if(r.h<1.2) for(const p of padAt[r.road]) if(r.s>p.s-2.5 && r.s<p.s+3.5 && r.x>p.x-2.9 && r.x<p.x+2.9){
@@ -303,7 +330,8 @@ export function advance(r,input){
     const beat=r.lap>2?150:230, b=r.bolt;
     if(r.tick%beat===0){
       const ahead=r.s+Math.max(16,r.v*1.5);
-      if(ahead<LENGTH && inside(STRIKES,ahead)){
+      // Never on the approach to a falling stretch: the lane that holds has to stay open.
+      if(ahead<LENGTH && inside(STRIKES,ahead) && !(r.lap===LAPS && COLLAPSE.some(c=>ahead>c.from-60 && ahead<c.to+6))){
         const lane=hash(r.tick)*1.5-.75, w=lane<0?at(main,"wl",ahead):at(main,"wr",ahead);
         b.hit=r.tick+84; b.s=ahead; b.x=lane*Math.min(w,9); b.road=0;
       }

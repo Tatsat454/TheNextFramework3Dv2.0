@@ -1,6 +1,6 @@
 import * as T from "three";
 import { lit, shine, texture, dice, noise3, GLOW } from "./air.js";
-import { main, branches, LENGTH, CHASM, PASSAGE_ROOF } from "./track.js";
+import { main, branches, LENGTH, CHASM, PASSAGE_ROOF, TUBE } from "./track.js";
 import { M, B, m, clamp } from "./land.js";
 import { frame, makeFrame, onRoad, sweep } from "./road.js";
 import { Kit, hot } from "./kit.js";
@@ -34,9 +34,9 @@ function props(kit,w,road,a,b,{every=17,lands=[],keel=true,tall=70}={}){
 }
 
 // A portal across the road, one design in six dresses, carrying the section's name.
-function gateway(kit,w,s,word,color,style){
+function gateway(kit,w,s,word,color,style,tilt=false){
   const lit_=hot(color,2.2),wide=Math.max(main.wl[Math.round(s)],main.wr[Math.round(s)])+3.6;
-  kit.beside(main,s,0,0);
+  kit.beside(main,s,0,0,{tilt});
   const sign=kit.m.clone();
   if(style==="stone"){
     for(const k of [-1,1]){kit.box("stone",4.6,17,4.6,STONE,k*(wide+1.4),6,0);kit.box("stone",5.6,1.5,5.6,DARK,k*(wide+1.4),14.4,0);kit.box("stone",5.6,2.4,5.6,DARK,k*(wide+1.4),-.6,0);kit.box("glow",.3,9,.4,lit_,k*(wide-.95),7,2.2);kit.tube("stone",.2,2.6,3.6,PALE,k*(wide+1.4),17,0,4,Math.PI/4);}
@@ -65,7 +65,7 @@ function skyport(w){
   kit.box("plain",30,13.2,1.3,"#131731",0,23.4,0);kit.box("plain",31,.6,1.9,GOLD,0,30.3,0);kit.box("plain",31,.6,1.9,GOLD,0,16.7,0);
   for(const k of [-1,1]) kit.box("glow",.3,13,.6,gold,k*15.2,23.4,.6);
   for(let i=0;i<20;i++) kit.box("plain",1.5,.75,.2,i%2?"#f7f7fb":"#10121f",(i-9.5)*1.5,14,2.3).box("plain",1.5,.75,.2,i%2?"#10121f":"#f7f7fb",(i-9.5)*1.5,14.75,2.3);
-  const logo=new T.Mesh(new T.PlaneGeometry(26,12.74),shine({haze:.3,uniforms:{map:{value:texture("logo.jpg",{repeat:false})}},pars:"uniform sampler2D map;",surface:"vec3 x=texture2D(map,vUv).rgb;float s=smoothstep(.07,.0,abs(vUv.x-fract(uT*.16)*1.8+.4+vUv.y*.2));c=x*x*(1.9+s*3.);"}));
+  const logo=new T.Mesh(new T.PlaneGeometry(26,12.74),shine({haze:.3,uniforms:{map:{value:texture("logo.jpg",{repeat:false})}},pars:"uniform sampler2D map;",surface:"vec3 x=texture2D(map,vUv).rgb;float s=(1.-smoothstep(.0,.07,abs(vUv.x-fract(uT*.16)*1.8+.4+vUv.y*.2)));c=x*x*(1.9+s*3.);"}));
   logo.applyMatrix4(kit.m.clone().multiply(new T.Matrix4().makeTranslation(0,23.4,.8)));logo.renderOrder=3;scene.add(logo);
   w.lamps=[];
   for(let i=0;i<5;i++){kit.box("plain",1.9,1.9,1,"#10121f",(i-2)*2.5,11.3,1.4);const lamp=new T.Mesh(new T.SphereGeometry(.68,12,8),new T.MeshBasicMaterial({color:"#200808"}));lamp.applyMatrix4(kit.m.clone().multiply(new T.Matrix4().makeTranslation((i-2)*2.5,11.3,1.8)));scene.add(lamp);w.lamps.push(lamp);}
@@ -101,8 +101,8 @@ function skyport(w){
   w.ships=[ship(w,[64,16,480],.0,1),ship(w,[-40,64,416],.5,1.25),ship(w,[230,92,300],2.2,1.5),ship(w,[560,120,430],3.6,2.1)];
   // The long ramp from the final jump.
   props(kit,w,main,m("landing",4),m("landing",120),{lands:["skyport"],every:20,keel:false});
-  for(let s=m("landing",14);s<LENGTH-70;s+=34){kit.beside(main,s,0,0,{tilt:true});const wd=main.wl[s]+1.8;kit.ring("hull",wd,.75,WHITE,0,0,0,{arc:Math.PI,seg:20,sides:5});kit.ring("glow",wd-.75,.16,cyan,0,0,.35,{arc:Math.PI,seg:24,sides:4});}
-  gateway(kit,w,m("landing",6),0,GLOW.cyan,"hull");
+  for(let s=m("landing",80);s<LENGTH-70;s+=34){kit.beside(main,s,0,0,{tilt:true});const wd=main.wl[s]+1.8;kit.ring("hull",wd,.75,WHITE,0,0,0,{arc:Math.PI,seg:20,sides:5});kit.ring("glow",wd-.75,.16,cyan,0,0,.35,{arc:Math.PI,seg:24,sides:4});}
+  gateway(kit,w,m("landing",74),0,GLOW.cyan,"hull");
   props(kit,w,main,130,m("cliffs",-40),{lands:["skyport","cliffs"],every:19});
   kit.finish("skyport");
 }
@@ -129,7 +129,7 @@ function banners(w,flags){
   const mesh=new T.InstancedMesh(g,lit({side:T.DoubleSide,rim:.2,pars:"varying vec2 q;varying float tone;",vertexPars:"varying vec2 q;varying float tone;",vertexMain:`q=uv;tone=instanceMatrix[3].x;float w=uv.x*(.25+.2*uStorm);moved.z+=sin(uv.x*4.-uT*(5.+4.*uStorm)+uv.y*2.+tone)*w;moved.x*=1.-.06*uv.x;`,
     surface:`float odd=step(.5,fract(floor(tone/15.+.5)*.5));vec3 base=mix(vec3(.17,.05,.42),vec3(.04,.12,.38),odd);float e=min(min(q.x,1.-q.x)*1.9,min(q.y,1.-q.y)*4.6);
       vec2 p=(q-vec2(.5,.56))*vec2(1.9,4.6);float bolt=step(abs(p.x+p.y*.28-sign(p.y)*.22),.30-abs(p.y)*.20)*step(abs(p.y),1.35);
-      diffuseColor.rgb=mix(base,vec3(.85,.50,.12),max(smoothstep(.17,.12,abs(e-.16)),bolt));glow+=vec3(1.,.55,.1)*bolt*.35;if(q.y<.10+.10*abs(q.x*2.-1.))discard;`}),flags.length);
+      diffuseColor.rgb=mix(base,vec3(.85,.50,.12),max((1.-smoothstep(.12,.17,abs(e-.16))),bolt));glow+=vec3(1.,.55,.1)*bolt*.35;if(q.y<.10+.10*abs(q.x*2.-1.))discard;`}),flags.length);
   flags.forEach(([q,side],i)=>mesh.setMatrixAt(i,side>0?q:q.clone().multiply(new T.Matrix4().makeRotationY(Math.PI))));mesh.castShadow=true;mesh.computeBoundingSphere();mesh.name="banners";w.scene.add(mesh);
 }
 function ship(w,[x,y,z],yaw,k){
@@ -157,7 +157,7 @@ function cliffs(w){
     lampPost(kit,w,main,s,side*((side<0?main.wl:main.wr)[s]+2.1),gold,-.6);
   }
   // Arches left from an older road, some still whole.
-  for(const [s,skip] of [[m("h1",52),[]],[m("t1",-52),[9,10]],[m("t2",-26),[]],[m("t3",-44),[3]],[m("h4",44),[]]]){
+  for(const [s,skip] of [[m("h1",52),[]],[m("t1",-52),[9,10]],[m("h3",16),[]],[m("t3",-44),[3]],[m("h4",44),[]]]){
     const wd=Math.max(main.wl[s],main.wr[s])+3;kit.beside(main,s,0,0);
     for(const k of [-1,1]){kit.box("stone",3.4,15,3.4,STONE,k*(wd+.8),3.4,0);kit.box("stone",4.2,1,4.2,DARK,k*(wd+.8),10.8,0);}
     kit.arch(wd-.9,3,2,STONE,0,11,0,{n:15,skip});
@@ -176,9 +176,9 @@ function cliffs(w){
 // ---- 3. Forgotten Temple ---------------------------------------------------
 function temple(w){
   const {scene}=w,kit=new Kit(scene),land=w.lands.temple,r=dice(15);
-  gateway(kit,w,m("temple",-22),2,GLOW.mint,"stone");
+  gateway(kit,w,m("temple",-14),2,GLOW.mint,"stone");
   // Two great pylon towers and the face of the temple.
-  kit.beside(main,m("temple",-22),0,0);
+  kit.beside(main,m("temple",-14),0,0);
   for(const k of [-1,1]){kit.box("stone",13,30,11,STONE,k*20,9,-8);kit.box("stone",11,3,9.4,DARK,k*20,25,-8);kit.box("stone",9,7,8,STONE,k*20,29,-8);kit.tube("stone",.3,6.6,8,PALE,k*20,36.6,-8,4,Math.PI/4);
     for(let i=0;i<3;i++) kit.box("glow",.5,7,.5,mint,k*20+(i-1)*3.2,12,-2.4);kit.box("glow",5,.4,.4,mint,k*20,18,-2.4);w.vines.push(kit.m.clone().multiply(new T.Matrix4().makeTranslation(k*23,23,-2.2)),kit.m.clone().multiply(new T.Matrix4().makeTranslation(k*17,20,-2.2)));}
   w.guards.push([kit.m.clone().multiply(new T.Matrix4().makeTranslation(-19,-1,9)),1],[kit.m.clone().multiply(new T.Matrix4().makeTranslation(19,-1,9)),1]);
@@ -186,14 +186,15 @@ function temple(w){
   // The hall: a processional way, open to the storm.
   for(let s=m("court",8);s<m("spiral");s+=8.5) for(const side of [-1,1]){
     const wd=(side<0?main.wl:main.wr)[Math.round(s)]+3.4;const [x,y,z]=xyz(main,s,side*wd,0);
-    if(w.blocked(x,z,2.4,y-3,y+20)) continue;
+    if(w.blocked(x,z,2.4,y-3,y+28)) continue;
     const g=s>CHASM.from-8&&s<CHASM.to+8?y-26:Math.min(y-1,land.height(x,z)-1),broken=r()<.24?r.between(.35,.8):0;
     kit.at(x,g,z,Math.atan2(-f.t.x,-f.t.z));kit.column(1.25,17+y-g,STONE,0,0,0,broken);
     if(!broken){kit.box("glow",.22,5,.22,mint,-side*1.32,(y-g)+6,0);if(r()<.5) w.vines.push(new T.Matrix4().makeTranslation(x,y+17,z).multiply(new T.Matrix4().makeRotationY(r()*6.283)).multiply(new T.Matrix4().makeTranslation(0,0,1.4)));}
   }
-  for(const s of [m("hall",30),m("chasm",25),m("chasm-end",6)]){const wd=main.wr[s]+3.4;kit.beside(main,s,0,0);kit.box("stone",wd*2+5,2,3.2,STONE,0,20.6,0);kit.box("stone",wd*2+7,1,4,DARK,0,22.1,0);kit.box("glow",wd*1.5,.3,.3,mint,0,20.6,1.7);}
+  for(const s of [m("hall",30),m("chasm",25),m("chasm-end",6)]){const wd=main.wr[s]+3.4,[bx,by,bz]=xyz(main,s);if(w.blocked(bx,bz,2,by+12,by+30)) continue; // the spiral passes overhead
+    kit.beside(main,s,0,0);kit.box("stone",wd*2+5,2,3.2,STONE,0,20.6,0);kit.box("stone",wd*2+7,1,4,DARK,0,22.1,0);kit.box("glow",wd*1.5,.3,.3,mint,0,20.6,1.7);}
   // Light rises from the chasm floor.
-  { const [x,y,z]=xyz(main,(CHASM.from+CHASM.to)/2,2,-24);const pool=new T.Mesh(new T.PlaneGeometry(30,64).rotateX(-Math.PI/2),shine({haze:.2,surface:"float n=fbm(vW.xz*.16+vec2(uT*.2,0.)),e=smoothstep(.5,.15,length((vUv-.5)*vec2(1.,1.)));c=vec3(.12,1.5,.95)*(n*n*3.4)*e;"}));pool.position.set(x,y,z);scene.add(pool);
+  { const [x,y,z]=xyz(main,(CHASM.from+CHASM.to)/2,2,-24);const pool=new T.Mesh(new T.PlaneGeometry(30,64).rotateX(-Math.PI/2),shine({haze:.2,surface:"float n=fbm(vW.xz*.16+vec2(uT*.2,0.)),e=(1.-smoothstep(.15,.5,length((vUv-.5)*vec2(1.,1.))));c=vec3(.12,1.5,.95)*(n*n*3.4)*e;"}));pool.position.set(x,y,z);scene.add(pool);
     for(let i=0;i<9;i++) w.crystals.cluster(x+r.between(-13,13),y+r.between(-3,5),z+r.between(-26,26),r.between(2.4,5.2),i%3?"#4dffb8":"#9a5cff",5,r); }
   for(const [mk,o,x] of [["temple",16,-14],["court",16,-13],["hall",6,-15],["chasm-end",10,13],["spiral",8,-13]]){const [a,b,c]=xyz(main,m(mk,o),x,0);if(!w.blocked(a,c,3,b-3,b+9)) w.crystals.cluster(a,Math.min(b-1,land.height(a,c)),c,3.8,x>0?"#9a5cff":"#4dffb8",7,r);}
 
@@ -231,7 +232,7 @@ function cave(w,r){
     for(let i=0;i<Q.count;i++){const [a,b,c]=sum.get(key(i)),L=Math.hypot(a,b,c)||1;N.setXYZ(i,a/L,b/L,c/L);}
     const mesh=new T.Mesh(g,rock);mesh.castShadow=mesh.receiveShadow=true;mesh.name="cave";w.scene.add(mesh);
   }
-  for(let s=from+10;s<to-6;s+=7){const k=(s/7|0)%2?1:-1,[x,y,z]=xyz(P,s,k*r.between(6.1,6.8),-.2);w.crystals.cluster(x,y,z,r.between(1,2),["#4dffb8","#a45cff","#46e8ff"][(s/7|0)%3],5,r);}
+  for(let s=from+10;s<to-6;s+=7){const k=(s/7|0)%2?1:-1,[x,y,z]=xyz(P,s,k*r.between(7.2,7.8),-.2);w.crystals.cluster(x,y,z,r.between(1,1.7),["#4dffb8","#a45cff","#46e8ff"][(s/7|0)%3],5,r);}
 }
 
 // ---- 4. Lightning Bridge ---------------------------------------------------
@@ -240,7 +241,7 @@ function bridge(w){
   gateway(kit,w,m("bridge",4),3,GLOW.cyan,"hull");
   const towers=[m("bridge",-22),m("bridge",34),m("break-end",22),m("bridge-end",-16)],tops=[];
   towers.forEach((s,i)=>{
-    const [x,y,z]=xyz(main,s),wd=main.wl[s]+3.2;w.islet(x,y-44,z,.34+.05*(i%2),i);kit.at(x,y,z,Math.atan2(-f.t.x,-f.t.z));
+    const L=main.wl[s],R=main.wr[s],[x,y,z]=xyz(main,s,(R-L)/2),wd=(L+R)/2+3.2;w.islet(x,y-44,z,.34+.05*(i%2),i);kit.at(x,y,z,Math.atan2(-f.t.x,-f.t.z));
     for(const k of [-1,1]){
       kit.box("stone",5.4,42,7,STONE,k*(wd+1.6),-23,0);kit.box("stone",6.4,2,8,DARK,k*(wd+1.6),-3,0);kit.box("hull",3.6,46,4.6,WHITE,k*(wd+.4),20,0,0,0,k*.055);
       kit.box("plain",4.6,1.2,5.6,GOLD,k*(wd+.9),9,0);kit.box("plain",4.4,1.2,5.4,GOLD,k*(wd-.2),29,0);kit.box("glow",.4,34,.7,cyan,k*(wd-1.4),20,2.2,0,0,k*.055);kit.box("glow",.4,34,.7,cyan,k*(wd-1.4),20,-2.2,0,0,k*.055);
@@ -252,10 +253,10 @@ function bridge(w){
   });
   // Main cables in long curves, with hangers down to the deck.
   const cable=(a,b,sag,s0,s1,k)=>{const n=16;let last=a;for(let i=1;i<=n;i++){const t=i/n,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t-sag*4*t*(1-t),a[2]+(b[2]-a[2])*t];kit.m.identity();kit.beam("plain",last,p,.55,.55,"#cfd6ea");
-      const s=s0+(s1-s0)*t;if(i<n&&s0!==s1&&!main.gaps.some(([g,h])=>s>g-1&&s<h+1)){const d=xyz(main,s,k*(main.wl[Math.round(s)]+1.2),.4);if(p[1]>d[1]+1){kit.beam("plain",p,d,.16,.16,"#b9c3de");if(i%3===0) kit.at(...d).box("glow",.4,.9,.4,cyan,0,.4,0);}}
+      const s=s0+(s1-s0)*t;if(i<n&&s0!==s1&&!main.gaps.some(([g,h])=>s>g-1&&s<h+1)){const d=xyz(main,s,k*((k<0?main.wl:main.wr)[Math.round(s)]+1.2),.4);if(p[1]>d[1]+1){kit.beam("plain",p,d,.16,.16,"#b9c3de");if(i%3===0) kit.at(...d).box("glow",.4,.9,.4,cyan,0,.4,0);}}
       last=p;}};
   for(const j of [0,1]){const k=j?1:-1;cable(tops[0][j],tops[1][j],30,towers[0],towers[1],k);cable(tops[2][j],tops[3][j],32,towers[2],towers[3],k);
-    const a=xyz(main,m("peak",-4),k*13,-1);cable(a,tops[0][j],3,m("peak"),towers[0],k);
+    const a=k<0?xyz(main,m("peak",-4),-13,-1):xyz(main,m("passage-join",-16),29,-3);cable(a,tops[0][j],3,0,0,k);
     // Snapped cables hang over the broken span.
     const q=tops[1][j],e=[q[0]+44,q[1]-58,q[2]+k*6];cable(q,e,9,0,0,k);const q2=tops[2][j],e2=[q2[0]-34,q2[1]-66,q2[2]-k*5];cable(q2,e2,9,0,0,k);w.arcs.link(e,e2,14,.12);const t3=tops[3][j];cable(t3,[t3[0]+26,t3[1]-60,t3[2]+k*8],7,0,0,k);}
   props(kit,w,main,m("bridge",8),m("break",-6),{every:21});props(kit,w,main,m("break-end",6),m("bridge-end",-6),{every:21});
@@ -269,7 +270,7 @@ function bridge(w){
 // ---- 5. Gravity Falls ------------------------------------------------------
 function falls(w){
   const {scene}=w,kit=new Kit(scene),r=dice(33),CX=330,CZ=-152,crown=w.lands.crown;
-  gateway(kit,w,m("falls",30),4,"#56f0e0","stone");
+  gateway(kit,w,m("falls",64),4,"#56f0e0","stone");
   // The spire of rock inside the water.
   const g=new T.CylinderGeometry(1,1,1,40,64,true),p=g.attributes.position;
   for(let i=0;i<p.count;i++){const t=p.getY(i)+.5,a=Math.atan2(p.getZ(i),p.getX(i)),y=-122+t*250,k=(17+9*Math.abs(t-.42)**1.3*2.2+5*noise3(Math.cos(a)*2.2,y*.05,Math.sin(a)*2.2)+2.4*noise3(Math.cos(a)*6,y*.13,Math.sin(a)*6))*(1+.05*Math.sin(y*.42));p.setXYZ(i,Math.cos(a)*k,y,Math.sin(a)*k);}
@@ -289,7 +290,7 @@ function falls(w){
   for(let i=0;i<8;i++){const s=B.rider.gaps[0][0]+6+i*18;kit.beside(B.rider,s,0,1.5,{tilt:true});const ring=new T.Mesh(new T.TorusGeometry(8,.3,6,44),w.windMat);ring.applyMatrix4(kit.m);scene.add(ring);w.riderRings.push(ring);}
   // The lagoon.
   const lake=new T.Mesh(new T.CircleGeometry(1,64).rotateX(-Math.PI/2),shine({add:false,haze:.6,surface:`vec2 q=vW.xz;float n=noise2(q*.16+uT*.35)+noise2(q*.23-uT*.28+9.),e=smoothstep(.72,1.,length(vUv-.5)*2.);
-    vec3 v=normalize(vW-cameraPosition),nn=normalize(vec3((n-1.)*.18,1.,(noise2(q*.2+uT*.3+4.)-.5)*.18));float fr=pow(1.-max(dot(-v,nn),0.),3.);
+    vec3 v=normalize(vW-cameraPosition),nn=normalize(vec3((n-1.)*.18,1.,(noise2(q*.2+uT*.3+4.)-.5)*.18));float fr=pow(clamp(1.-dot(-v,nn),0.,1.),3.);
     c=mix(vec3(.03,.30,.36),skyColor(reflect(v,nn)),.18+.7*fr)*mix(1.,.45,uStorm*.7)+vec3(.9,.95,1.)*smoothstep(1.32,1.46,n)*.5+vec3(.8,.85,.9)*e*smoothstep(.8,1.3,n)*.6;`}));
   lake.position.set(446,-36.6,-22);lake.scale.set(30,1,26);scene.add(lake);
   const pool=w.lands.pool;for(let i=0;i<14;i++){const a=r()*6.283,d=r.between(30,88),x=474+Math.cos(a)*d,z=-22+Math.sin(a)*d,y=pool.height(x,z);if(w.blocked(x,z,5,y-5,y+12)) continue;kit.at(x,y-.4,z,r()*3);if(i%3) kit.column(1,r.between(5,9),STONE,0,0,0,r()<.5?.5:0);else{for(const e of [-1,1]) kit.box("stone",1.8,8,1.8,STONE,e*4,3,0);kit.arch(3.1,1.7,1.4,STONE,0,7,0,{n:9});}}
@@ -298,8 +299,8 @@ function falls(w){
 
 // ---- 6. Thunder Tunnel -----------------------------------------------------
 function tunnel(w){
-  const {scene}=w,kit=new Kit(scene),a=m("tunnel",2),b=m("tunnel-end",-2),r=dice(44);
-  gateway(kit,w,m("tunnel-lead",16),5,GLOW.violet,"hull");
+  const {scene}=w,kit=new Kit(scene),a=TUBE[0],b=TUBE[1]-2,r=dice(44);
+  gateway(kit,w,a-14,5,GLOW.violet,"hull",true);
   const N=20,R=11.6,H=4.6,circle=k=>Array.from({length:N+1},(_,i)=>{const t=-Math.PI*.36+Math.PI*1.72*i/N;return [Math.cos(t)*R*k,H+Math.sin(t)*R*k];});
   const shell=sweep(main,a,b,3,()=>{const c=circle(1),q=[];for(let i=0;i<N;i++) q.push([...c[i],...c[i+1],0,i/N]);return q;});
   const tube=new T.Mesh(shell,shine({haze:.12,add:false,side:T.DoubleSide,vertexPars:"attribute vec4 way;varying vec4 vWay;",vertexMain:"vWay=way;",pars:"varying vec4 vWay;",surface:`
@@ -327,7 +328,7 @@ function tunnel(w){
   const L=m("launch",-3);kit.beside(main,L,0,0,{tilt:true});kit.ring("hull",15.5,1.8,WHITE,0,3,0,{seg:48,sides:8});kit.ring("glow",13.4,.5,hot(GLOW.gold,3),0,3,.8,{seg:52,sides:5});kit.ring("plain",17.4,.5,GOLD,0,3,0,{seg:48,sides:5});
   for(let i=0;i<8;i++){const t=i*.785;w.arcs.link(new T.Vector3(Math.cos(t)*15,3+Math.sin(t)*15,1).applyMatrix4(kit.m).toArray(),new T.Vector3(Math.cos(t+.8)*15,3+Math.sin(t+.8)*15,1).applyMatrix4(kit.m).toArray(),5,.4);}
   for(let i=1;i<5;i++){kit.beside(main,L-i*17,0,0,{tilt:true});kit.ring("hull",12.4,.7,WHITE,0,1,0,{arc:Math.PI,seg:26});kit.ring("glow",11.6,.2,hot(GLOW.gold,2.4),0,1,.4,{arc:Math.PI,seg:30,sides:4});}
-  props(kit,w,main,m("tunnel",10),m("launch",-6),{every:30});
+  props(kit,w,main,TUBE[0]+10,m("launch",-6),{every:30});
   kit.finish("tunnel",{cast:true});
 }
 

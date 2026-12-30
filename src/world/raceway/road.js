@@ -1,7 +1,7 @@
 import * as T from "three";
 import { lit, shine, texture, dice, noise3, air, GLOW } from "./air.js";
-import { ROADS, main, branches, LENGTH, SECTIONS, PADS, CRYSTALS, CHASM, FISTS, COLLAPSE, PASSAGE_WALL, sample } from "./track.js";
-import { edge as edgeAt, slabX, fist, COLLAPSE_WARNING } from "./sim.js";
+import { ROADS, main, branches, LENGTH, SECTIONS, PADS, CRYSTALS, CHASM, FISTS, COLLAPSE, PASSAGE_WALL, LANE, WALL, TUBE } from "./track.js";
+import { edge as edgeAt, slabX, fist, COLLAPSE_WARNING, RIDER, WEDGE } from "./sim.js";
 import { TRIPLANAR } from "./land.js";
 
 const M=main.marks, clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -52,13 +52,13 @@ export function roadMaterial(uniforms){
         float grain=fbm(vec2(x*.55,s*.12)),fine=noise2(vec2(x,s)*7.)*near+.5*(1.-near);
         vec3 tar=base*(.72+.5*grain+.22*(fine-.5));
         vec3 flag=texture2D(paved,vec2(x,s)*.115).rgb;
-        tar=mix(tar,flag*(.75+.5*grain)*mix(vec3(.8),vec3(1.1,1.02,.92),pave),pave*mix(1.,smoothstep(.35,.62,noise2(vec2(x*.2,s*.05)+4.)),step(pave,.9)));
+        tar=mix(tar,flag*(.75+.5*grain)*mix(vec3(.8),vec3(1.1,1.02,.92),pave),pave*mix(smoothstep(.35,.62,noise2(vec2(x*.2,s*.05)+4.)),1.,smoothstep(.55,1.,pave)));
         // Steel deck: long plates with lit seams.
         vec2 plate=vec2(x/3.4,s/8.);float seam=max(1.-smoothstep(.0,.02,abs(fract(plate.x)-.5)*-1.+.5),1.-smoothstep(0.,.012,.5-abs(fract(plate.y)-.5)));
         tar=mix(tar,base*(.8+.45*hash1(floor(plate))+.2*(fine-.5)),steel);
         tar*=1.-.45*seam*steel;
         // Rubber laid down by a season of racing.
-        float lay=(smoothstep(1.5,.2,abs(abs(x+sin(s*.013)*2.6)-1.35)))*smoothstep(.35,.7,noise2(vec2(x*.7,s*.045)));
+        float lay=((1.-smoothstep(.2,1.5,abs(abs(x+sin(s*.013)*2.6)-1.35))))*smoothstep(.35,.7,noise2(vec2(x*.7,s*.045)));
         tar*=1.-.38*lay*(1.-.5*pave);
         diffuseColor.rgb=tar;{vec3 wn_=inverseTransformDirection(normal,viewMatrix);normal=toView(emboss(stone,vW,wn_,.32,.035*(1.-steel)*(1.-pave)));}
         float in_=wide-abs(x);
@@ -84,20 +84,20 @@ export function roadMaterial(uniforms){
         vec3 q=texture2D(stone,vec2(s,vWay.x)*.16).rgb*mix(vec3(.92,.86,.84),vec3(.42,.46,.60),steel);
         diffuseColor.rgb=mix(q,vec3(.70,.72,.78),step(zone,.5)*.7);
       }else{
-        float dash=smoothstep(.0,.08,fract(s/9.-uT*.7))*smoothstep(1.,.75,fract(s/9.-uT*.7));
+        float dash=smoothstep(.0,.08,fract(s/9.-uT*.7))*(1.-smoothstep(.75,1.,fract(s/9.-uT*.7)));
         diffuseColor.rgb=tint*.2;glow+=tint*(1.5+2.6*dash)*mix(.8,1.6,uStorm);
       }`});
 }
 
 // Cross-sections swept along the road. Each piece is [x0,y0,x1,y1,part].
-function sweep(road,a,b,step,section,lookup=look){
+function sweep(road,a,b,step,section,{caps=[false,false],lookup=look}={}){
   const pos=[],nor=[],way=[],part=[],index=[],f=makeFrame(),v=new T.Vector3(),n=new T.Vector3();
   let before=null;
   for(let s=a;;s=Math.min(b,s+step)){
     frame(road,s,f);
     const list=section(s), z=lookup(road,s), first=pos.length/3;
     list.forEach(([x0,y0,x1,y1,id,wide=8])=>{
-      const L=Math.hypot(x1-x0,y1-y0)||1, nx=-(y1-y0)/L, ny=(x1-x0)/L;
+      const L=Math.hypot(x1-x0,y1-y0), nx=L?-(y1-y0)/L:0, ny=L?(x1-x0)/L:1;
       n.set(0,0,0).addScaledVector(f.r,nx).addScaledVector(f.u,ny);
       for(const [x,y] of [[x0,y0],[x1,y1]]){
         onRoad(f,x,y,v);pos.push(v.x,v.y,v.z);nor.push(n.x,n.y,n.z);
@@ -106,6 +106,13 @@ function sweep(road,a,b,step,section,lookup=look){
     });
     if(before!==null) for(let i=0;i<list.length;i++){const p=before+i*2,q=first+i*2;index.push(p,p+1,q,p+1,q+1,q);}
     before=first;
+    // Close a broken end, so nobody sees into a hollow road.
+    if(caps[0]&&s===a||caps[1]&&s>=b){
+      const way_=s>=b?1:-1, face=(...q)=>{const o=pos.length/3;for(const [x,y] of q){onRoad(f,x,y,v);pos.push(v.x,v.y,v.z);nor.push(f.t.x*way_,f.t.y*way_,f.t.z*way_);way.push(x+y,s,8,z);part.push(2);}index.push(o,o+1,o+2,o,o+2,o+3);};
+      const under=list.at(-3)[1], left=list.at(-1)[2], right=list.at(-3)[0];
+      for(const [x0,y0,x1,y1,id] of list.slice(0,-3)) if(id!==2&&Math.abs(x1-x0)>.001) face([x0,y0],[x1,y1],[x1,under],[x0,under]);
+      face([left,under],[right,under],[right*.45,under-1.1],[left*.45,under-1.1]);
+    }
     if(s>=b) break;
   }
   const g=new T.BufferGeometry();
@@ -118,7 +125,21 @@ export { sweep };
 
 const calm={lap:1}, free={lap:3};
 const isOpen=(road,side,s)=>road.open.some(([a,b,k])=>k===side&&s>a-1&&s<b+1);
-const inTube=s=>s>M.tunnel-2&&s<M["tunnel-end"]+2;
+const inTube=s=>s>TUBE[0]-2&&s<TUBE[1]+2;
+// Side by side, two roads share the main road's wall. The branch grows its own once it has pulled clear.
+function shared(road,side,s){
+  const start=s<road.n/2, inward=-Math.sign(start?road.out:road.back);
+  if(road===main||side!==inward) return false;
+  const near=start?road.from+s:road.to-(road.n-1-s), i=clamp(Math.round(s),0,road.n-1), w=(side<0?road.wl:road.wr)[i]*side;
+  const x=road.px[i]+road.rx[i]*w, y=road.py[i]+road.ry[i]*w, z=road.pz[i]+road.rz[i]*w;
+  let best=1e9,gap=1e9;
+  for(let o=-24;o<=24;o++){
+    const q=Math.round(near)+o; if(start?q<=road.from:q>=road.to) continue; // there the main road is still wide
+    const dx=x-main.px[q],dy=y-main.py[q],dz=z-main.pz[q],along=Math.abs(dx*main.tx[q]+dy*main.ty[q]+dz*main.tz[q]);
+    if(along<best){best=along;const across=dx*main.rx[q]+dy*main.ry[q]+dz*main.rz[q],lift=Math.abs(dx*main.ux[q]+dy*main.uy[q]+dz*main.uz[q]);gap=lift>4?1e9:Math.abs(across)-(across<0?main.wl:main.wr)[q];}
+  }
+  return best<3&&gap<WALL*2+.3;
+}
 
 // The full profile at one point: surface, kerbs, a low wall or lit rail, skirts and belly.
 function profile(road,s,{l,r,wallL=true,wallR=true,deep=1.5}={}){
@@ -127,13 +148,15 @@ function profile(road,s,{l,r,wallL=true,wallR=true,deep=1.5}={}){
   // left side, from the outside in, so every face looks outward
   const side=(k,x,wall)=>{
     const e=x+k*kerb, w=[];
-    if(!wall){w.push([x,0,e,lip,1]);w.push([e,lip,e+k*.15,-.1,1]);w.push([e+k*.15,-.1,e+k*.1,-deep,2]);return w;}
+    // Always six pieces, whatever stands here, so each one joins on to itself a step further along.
     w.push([x,0,x+k*.42,lip,1]);w.push([x+k*.42,lip,e,lip,1]);
-    if(rail){ // a slim lit rail
+    if(!wall){
+      for(let i=0;i<3;i++) w.push([e,lip,e,lip,3]);w.push([e,lip,e+k*.1,-deep,2]);
+    }else if(rail){ // a slim lit rail
       w.push([e,lip,e+k*.02,.82,3]);w.push([e+k*.02,.82,e+k*.03,1.02,4]);w.push([e+k*.03,1.02,e+k*.4,1.02,3]);w.push([e+k*.4,1.02,e+k*.5,-deep,2]);
     }else{ // a stone parapet, broken here and there by time
-      const gap=noise3(s*.055,k*7.3,road.n*.1), high=.95+.22*noise3(s*.33,k*3,1)-(gap>.38?Math.min(.8,(gap-.38)*9):0);
-      w.push([e,lip,e+k*.04,high,3]);w.push([e+k*.04,high,e+k*.62,high,3]);w.push([e+k*.62,high,e+k*.72,-deep,2]);
+      const gap=noise3(s*.055,k*7.3,road.n*.1), high=Math.max(.62,.95+.22*noise3(s*.33,k*3,1)-(gap>.38?Math.min(.4,(gap-.38)*9):0));
+      w.push([e,lip,e+k*.04,high,3]);w.push([e+k*.04,high,e+k*.33,high,3]);w.push([e+k*.33,high,e+k*.62,high,3]);w.push([e+k*.62,high,e+k*.72,-deep,2]);
     }
     return w;
   };
@@ -151,7 +174,7 @@ export function createRoads(scene){
   const material=roadMaterial({});
   const add=(g,name)=>{const m=new T.Mesh(g,material);m.castShadow=m.receiveShadow=true;m.name=name;group.add(m);return m;};
   const cut=(road,a,b,make)=>{ // short chunks so distant road can be skipped
-    const n=Math.max(1,Math.round((b-a)/190));for(let i=0;i<n;i++) add(sweep(road,a+(b-a)*i/n,a+(b-a)*(i+1)/n,2,make),road.id);
+    const n=Math.max(1,Math.round((b-a)/190));for(let i=0;i<n;i++) add(sweep(road,a+(b-a)*i/n,a+(b-a)*(i+1)/n,2,make,{caps:[!i,i===n-1]}),road.id);
   };
   ROADS.forEach((road,k)=>{
     // Solid runs between the jumps. Where a lane will fall away, only its safe side is part of the road.
@@ -162,19 +185,26 @@ export function createRoads(scene){
       split(CHASM.from,CHASM.to,{r:CHASM.ledge});
       for(const c of COLLAPSE) split(c.from,c.to,c.x0<-50?{l:c.x1}:{r:c.x0});
     }
+    // The main road steps from wide to narrow at each fork and back at each merge, so the drawing breaks there too.
+    if(!k) for(const o of branches) for(const at of [o.from,o.to]) runs=runs.flatMap(([p,q,keep])=>at<=p||at>=q?[[p,q,keep]]:[[p,at,keep],[at,q,keep]]);
     for(const [a,b,keep] of runs){
+      const lo=!k&&branches.some(o=>o.from===a)?a+1:a, hi=!k&&branches.some(o=>o.to===b)?b-1:b;
       cut(road,a,b,s=>{
-        const l=keep?.l??-edgeAt(free,road,-1,clamp(s,0,road.n-1)), r=keep?.r??edgeAt(free,road,1,clamp(s,0,road.n-1));
-        // Leave the wall out where another road joins.
-        const mouth=side=>{
-          if(!k) return branches.some(o=>(o.side===side&&s>o.from-34&&s<o.from+3)||(o.joinSide===side&&s>o.to-3&&s<o.to+34));
-          const inner=Math.sign(road.out)!==side, back=Math.sign(road.back)!==side;
-          return (inner&&s<14)||(back&&s>road.n-15);
-        };
+        const at=clamp(s,Math.max(0,lo),Math.min(road.n-1,hi)), l=keep?.l??-edgeAt(free,road,-1,at), r=keep?.r??edgeAt(free,road,1,at), mouth=side=>shared(road,side,s);
         return profile(road,s,{l,r,wallL:!(keep?.l!==undefined)&&!isOpen(road,-1,s)&&!mouth(-1)&&!inTube(k?-99:s),wallR:!(keep?.r!==undefined)&&!isOpen(road,1,s)&&!mouth(1)&&!inTube(k?-99:s),deep:k?1.2:1.5});
       });
     }
   });
+
+  // A lit wedge parts the traffic wherever the road splits. It stands exactly where the driving says it does.
+  for(const o of branches){
+    const w=(o.side<0?main.wl:main.wr)[o.from+2], far=Math.abs(o.out)-LANE, c=(w+far)/2*o.side, half=(far-w)/2, tall=t=>.12+.95*Math.sqrt(t);
+    add(sweep(main,o.from-WEDGE,o.from+1.5,1,s=>{const t=clamp((s-o.from+WEDGE)/WEDGE,.001,1),e=half*t,h=tall(t);return [[c-e,h,c-e,0,3],[c+e,h,c-e,h,4],[c+e,0,c+e,h,3]].map(q=>[...q,w]);}),"nose");
+  }
+  // On the first lap the way to Storm Rider is shut: a curtain of light stands where you cannot pass.
+  const storm=branches[RIDER-1], shut=new T.Mesh(sweep(main,storm.from-60,storm.from+1,2,s=>{const x=edgeAt(calm,main,storm.side,s)*storm.side+storm.side*.1;return [[x,0,x,2.5,0]];}),shine({haze:.35,side:T.DoubleSide,vertexPars:"attribute vec4 way;varying vec2 q;",vertexMain:"q=vec2(way.y,step(.5,float(gl_VertexID%2)));",pars:"varying vec2 q;",
+    surface:"float bar=smoothstep(.42,.5,abs(fract((q.x+q.y*2.2)/3.2-uT*.35)-.5)),edge_=smoothstep(.93,1.,q.y)+(1.-smoothstep(0.,.06,q.y));c=vec3(2.2,.55,.25)*(bar*.55*(1.-q.y*.6)+edge_*1.5+.10);"}));
+  shut.renderOrder=4;group.add(shut);
 
   const f=makeFrame(), v=new T.Vector3(), mat=new T.Matrix4();
   // ---- Boost pads and arrows, painted in light ------------------------------
@@ -189,8 +219,8 @@ export function createRoads(scene){
   const cyan=new T.Color(GLOW.cyan);
   const pads=new T.Mesh(merge(PADS.map(p=>[decal(ROADS[p.road],p.s+.5,p.x,5.2,7.6),cyan])),shine({vertexColors:true,haze:.5,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,surface:`
     vec2 q=vUv;float e=min(min(q.x,1.-q.x),min(q.y,1.-q.y));
-    float arrow=fract(q.y*2.6-abs(q.x-.5)*1.9-uT*2.4),lit=smoothstep(.36,.46,arrow)*smoothstep(1.,.93,arrow);
-    float frame_=smoothstep(.05,.025,e),shape=smoothstep(0.,.03,e);
+    float arrow=fract(q.y*2.6-abs(q.x-.5)*1.9-uT*2.4),lit=smoothstep(.36,.46,arrow)*(1.-smoothstep(.93,1.,arrow));
+    float frame_=(1.-smoothstep(.025,.05,e)),shape=smoothstep(0.,.03,e);
     c=c*(lit*2.7+frame_*2.2+.32)*shape+vec3(.9)*lit*shape*.8;`}));
   pads.renderOrder=2;group.add(pads);
 
@@ -204,8 +234,8 @@ export function createRoads(scene){
   }
   const board=new T.PlaneGeometry(4.2,1.7), chev=new T.InstancedMesh(board,shine({add:false,haze:.6,surface:`
     float e=min(min(vUv.x*2.4,(1.-vUv.x)*2.4),min(vUv.y,1.-vUv.y));
-    float k=fract(vUv.x*2.+abs(vUv.y-.5)*1.05-uT*1.1),on=smoothstep(.42,.5,k)*smoothstep(1.,.94,k);
-    c=vTint*(on*3.2+smoothstep(.08,.04,e)*1.6)+vec3(.03,.02,.07);`}),signs.length);
+    float k=fract(vUv.x*2.+abs(vUv.y-.5)*1.05-uT*1.1),on=smoothstep(.42,.5,k)*(1.-smoothstep(.94,1.,k));
+    c=vTint*(on*3.2+(1.-smoothstep(.04,.08,e))*1.6)+vec3(.03,.02,.07);`}),signs.length);
   signs.forEach(({s,side,z},i)=>{
     frame(main,s,f);const w=(side<0?main.wl:main.wr)[Math.round(s)]+2.1;onRoad(f,side*w,1.95,v);
     const face=f.r.clone().multiplyScalar(-side).addScaledVector(f.t,-.55).normalize(), up=f.u.clone(), rx=new T.Vector3().crossVectors(up,face).normalize();
@@ -220,7 +250,7 @@ export function createRoads(scene){
   const gem=new T.OctahedronGeometry(.62,0);gem.scale(.72,1.25,.72);
   const crystal=new T.InstancedMesh(gem,shine({haze:.35,add:false,vertexPars:"attribute float gone;varying float vGone;",pars:"varying float vGone;",
     vertexMain:`vGone=gone;float a=uT*2.2+wm[3].x+wm[3].z;mat3 turn=mat3(cos(a),0.,sin(a),0.,1.,0.,-sin(a),0.,cos(a));moved=turn*moved*(1.-gone);turned=turn*normal;moved.y+=.16*sin(uT*2.6+wm[3].z);world=wm*vec4(moved,1.);`,
-    surface:`vec3 e=normalize(cameraPosition-vW);float f=1.-abs(dot(e,normalize(cross(dFdx(vW),dFdy(vW)))));c=mix(vec3(.45,.16,1.5),vec3(.55,1.9,2.6),f)*(1.05+.6*f)+vec3(1.4)*pow(f,5.);if(vGone>.99)discard;`}),CRYSTALS.length);
+    surface:`vec3 e=normalize(cameraPosition-vW);float f=clamp(1.-abs(dot(e,normalize(cross(dFdx(vW),dFdy(vW))+1e-12))),0.,1.);c=mix(vec3(.45,.16,1.5),vec3(.55,1.9,2.6),f)*(1.05+.6*f)+vec3(1.4)*pow(f,5.);if(vGone>.99)discard;`}),CRYSTALS.length);
   const gone=new T.InstancedBufferAttribute(new Float32Array(CRYSTALS.length),1);gem.setAttribute("gone",gone);
   const crystalAt=CRYSTALS.map((c,i)=>{frame(ROADS[c.road],c.s,f);onRoad(f,c.x,1.15,v);mat.makeBasis(f.r,f.u,f.t.clone().negate()).setPosition(v);crystal.setMatrixAt(i,mat);return v.clone();});
   crystal.frustumCulled=false;group.add(crystal);
@@ -239,8 +269,11 @@ export function createRoads(scene){
       // Cracks show from the first lap, and burn once the storm has them.
       float n=noise2(q*.62)+.5*noise2(q*1.7+4.),k=1.-smoothstep(.0,.055,abs(n-.75));
       diffuseColor.rgb*=1.-.8*k;glow+=vec3(3.4,.85,.22)*k*mix(.10*uStorm+.18*step(.9,uStorm),1.6,vHot)*vWay.z;`});
-  const slabs=[];
+  const slabs=[], rails=[];
   COLLAPSE.forEach((c,i)=>{
+    // Its rail stands until the road goes.
+    const side=c.x0<-50?-1:1, wall=!isOpen(main,side,(c.from+c.to)/2);
+    rails.push(wall?add(sweep(main,c.from,c.to,2,s=>{const list=profile(main,s,{l:-edgeAt(free,main,-1,s),r:edgeAt(free,main,1,s)});return side<0?list.slice(0,6):list.slice(-9,-3);}),"rail"):null);
     const p=[],n=[],way=[],heart=[],ix=[],r=dice(i*31+5), x0=Math.max(c.x0,-main.wl[c.from+20]-.9), x1=Math.min(c.x1,main.wr[c.from+20]+.9), cols=3, rows=Math.round((c.to-c.from)/4);
     for(let a=0;a<rows;a++) for(let b=0;b<cols;b++){
       const s0=c.from+(c.to-c.from)*a/rows+.05,s1=c.from+(c.to-c.from)*(a+1)/rows-.05,xa=x0+(x1-x0)*b/cols+.05,xb=x0+(x1-x0)*(b+1)/cols-.05,k=r();
@@ -263,7 +296,7 @@ export function createRoads(scene){
   const ramGeo=(()=>{const g=new T.BoxGeometry(5.4,7,5.4,1,1,1);return g;})();
   const rams=FISTS.map(()=>{const mesh=new T.Mesh(ramGeo,stone);mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);return mesh;});
   const warn=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),shine({haze:.2,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6,surface:`
-    vec2 q=vUv*2.-1.;float r=length(q),ring=smoothstep(.10,.03,abs(r-.9))+smoothstep(.07,.0,abs(r-fract(uT*1.7)*.9))*.8;float spin=.5+.5*sin(atan(q.y,q.x)*6.+uT*9.);
+    vec2 q=vUv*2.-1.;float r=length(q),ring=(1.-smoothstep(.03,.10,abs(r-.9)))+(1.-smoothstep(.0,.07,abs(r-fract(uT*1.7)*.9)))*.8;float spin=.5+.5*sin(atan(q.y,q.x)*6.+uT*9.);
     c=vTint*(ring*(1.4+spin)+.28*(1.-smoothstep(.8,.95,r)));`}),16);
   warn.setColorAt(0,new T.Color());warn.frustumCulled=false;warn.renderOrder=3;group.add(warn);
 
@@ -287,7 +320,7 @@ export function createRoads(scene){
     group,material,crystalAt,signs,
     // Everything that moves is posed from the race clock of the kart being watched.
     update(r,tick){
-      const lap=r.lap;
+      const lap=r.lap;shut.visible=lap<2;
       CHASM.slabs.forEach((q,i)=>{frame(main,q.s,f);const mesh=plates[i];onRoad(f,slabX(q,tick,lap),-.76+(lap>1?.05*Math.sin(tick*.05+i):0),mesh.position);mat.makeBasis(f.r,f.u,f.t.clone().negate());mesh.quaternion.setFromRotationMatrix(mat);});
       let n=0;
       FISTS.forEach((q,i)=>{
@@ -304,7 +337,7 @@ export function createRoads(scene){
       while(n<16) warn.setMatrixAt(n++,hide);
       warn.instanceMatrix.needsUpdate=true;if(warn.instanceColor) warn.instanceColor.needsUpdate=true;
       drop.value=r.crumble.length?Array.from(r.crumble,t=>t>0?Math.max(0,(tick-t)/60*(60/COLLAPSE_WARNING)):0):[0,0,0,0];
-      slabs.forEach((mesh,i)=>{mesh.visible=drop.value[i]<4.5;});
+      slabs.forEach((mesh,i)=>{mesh.visible=drop.value[i]<4.5;if(rails[i]) rails[i].visible=drop.value[i]<1;});
       for(let i=0;i<CRYSTALS.length;i++){const t=tick-r.got[i],want=t<600&&r.got[i]>-9000?1:0;gone.array[i]+=(want-gone.array[i])*.3;}
       gone.needsUpdate=true;
       // The wall is whole until it is hit, and rubble on the last lap.

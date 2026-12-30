@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cover, ROADS, LENGTH, LAPS, main, branches, GATES, SECTIONS, COLLAPSE, CHASM, FISTS, PADS, CRYSTALS, sectionAt } from "../src/world/raceway/track.js";
-import { racer, advance, packInput, encode, decode, replay, clock, cleanName, challengeHash, readChallenge, distance, fist, gust, gustComing, collapsed, forkOpen, MAX_TICKS, MAX_RUN, COLLAPSE_WARNING, RIDER } from "../src/world/raceway/sim.js";
+import { racer, advance, packInput, encode, decode, replay, clock, cleanName, challengeHash, readChallenge, distance, fist, gust, gustComing, collapsed, forkOpen, MAX_TICKS, MAX_RUN, COLLAPSE_WARNING, RIDER, KART, edge } from "../src/world/raceway/sim.js";
 import { RIVALS, soloRun, createPack, pilot } from "../src/world/raceway/rivals.js";
 import { onRequestGet, onRequestPost } from "../functions/api/race.js";
 import { localD1 } from "../scripts/localD1.mjs";
@@ -10,7 +10,7 @@ import { AREAS, RACE_GATE } from "../src/world/layout.js";
 import { createIslandLife } from "../src/world/islandLife.js";
 
 const solo=RIVALS.map((_,i)=>soloRun(i));
-const [quick,slow]=[solo[0],solo[5]].map(({inputs})=>encode(inputs));
+const ranked=[...solo].sort((a,b)=>a.r.time-b.r.time), [quick,slow]=[ranked[0],ranked.at(-1)].map(({inputs})=>encode(inputs));
 const origin="https://example.test";
 const post=(body,env,site=origin)=>onRequestPost({env,request:new Request(origin+"/api/race",{
   method:"POST",headers:{Origin:site},body:typeof body==="string"?body:JSON.stringify(body)})});
@@ -90,6 +90,45 @@ test("every shortcut can be driven from end to end, lap after lap",()=>{
     assert.ok(r.done,ROADS[k].name+" strands the kart");
     assert.equal(log.filter(([e])=>e==="merge").length,laps,ROADS[k].name+" does not lead back");
     assert.ok(log.filter(([e,,,,road])=>e==="fall"&&road===k).length===0,ROADS[k].name+" drops the kart");
+  }
+});
+
+// Karts thrown at both sides of every road, flat out, hopping, from the ground and from jumps.
+test("no wall can be driven through, over or around",()=>{
+  let worst=0,where="";
+  for(const [id,road] of ROADS.entries()) for(const side of [-1,1]) for(let from=4;from<road.n-30;from+=19) for(const [lap,late] of [[1,0],[3,0],[2,1]]){
+    if(road.gaps.some(([a,b])=>from>a-8&&from<b+4) || !id&&from>CHASM.from-20&&from<CHASM.to+4 || id===RIDER&&lap<2) continue;
+    const r=Object.assign(racer(),{tick:600+from,lap,crossed:1,road:id,s:from,safeRoad:id,safeS:from,x:side*2,v:55,tank:1});
+    for(let i=0;i<130;i++){
+      // Some lean on the wall all the way; some save the swerve for mid-air.
+      r.tank=1;const was=r.road;advance(r,packInput(late&&r.h<1.5?0:side,{gas:true,boost:true,hop:i%30<12}));
+      if(r.fall||r.road!==was) break;
+      const here=ROADS[r.road], right=r.x>0?1:-1, open=here.open.some(([a,b,k])=>k===right&&r.s>a-1&&r.s<b+9);
+      const over=Math.abs(r.x)+KART-edge(r,here,right);
+      if(!open&&over>worst){worst=over;where=`${here.id} ${r.s|0} lap ${lap}`;}
+    }
+  }
+  assert.ok(worst<.45,`${worst.toFixed(2)} m into the wall at ${where}`);
+});
+
+test("shortcuts leave and rejoin without a step or a twist",()=>{
+  for(const b of ROADS.slice(1)) for(const [i,j,x] of [[0,b.from,b.out],[b.n-1,b.to,b.back]]){
+    const p=k=>b["p"+k][i]-(main["p"+k][j]+main["r"+k][j]*x);
+    assert.ok(Math.hypot(p("x"),p("y"),p("z"))<.6,`${b.id} is ${Math.hypot(p("x"),p("y"),p("z")).toFixed(2)} m off`);
+    assert.ok(b.tx[i]*main.tx[j]+b.ty[i]*main.ty[j]+b.tz[i]*main.tz[j]>.9995,b.id+" turns at the join");
+    assert.ok(b.ux[i]*main.ux[j]+b.uy[i]*main.uy[j]+b.uz[i]*main.uz[j]>.9995,b.id+" tilts at the join");
+  }
+});
+
+test("lightning never strikes the only lane left, and a rescue puts you where the road holds",()=>{
+  for(const c of COLLAPSE){
+    const r=Object.assign(racer(),{tick:900,lap:3,crossed:1,s:c.from-150,safeS:c.from-150,v:41});
+    for(let i=0;i<400&&r.s<c.to;i++){ advance(r,packInput(0,{gas:true})); r.x=c.x0>-50?-3.5:3.5; r.th=0; assert.ok(!(r.bolt.hit>r.tick&&r.bolt.s>c.from-30&&r.bolt.s<c.to),"a strike on a falling stretch"); }
+  }
+  for(const [from,to,ok] of [[CHASM.from,CHASM.to,x=>x<CHASM.ledge],...COLLAPSE.map(c=>[c.from,c.to,x=>x<c.x0||x>c.x1])]){
+    const r=Object.assign(racer(),{tick:900,lap:3,crossed:1,s:from-20,safeS:from-20,v:30,fall:1,h:-3,vh:-9});
+    for(let i=0;i<200&&!r.events.includes("rescue");i++) advance(r,0);
+    assert.ok(ok(r.x)&&r.s<to,`rescued at ${r.x} before ${from}`);
   }
 });
 

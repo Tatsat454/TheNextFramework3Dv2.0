@@ -119,7 +119,7 @@ Press **5** on the island and drive through the gate, or append `?race` to the s
 
 - Drive with **W**, **A**, **S** and **D** or the arrow keys. The kart moves off by itself until you first press **W**.
 - Hold **Space** through a bend to drift. Let go for a boost: the longer the drift, the bigger it is. Tap **Space** in the air for a trick.
-- Crystals fill the boost bar. Hold **Shift** to spend it. **R** restarts and **Esc** pauses.
+- Crystals fill the boost bar. Hold **E** or **Shift** to spend it. **Esc** pauses, and **R** restarts from there.
 - On touch, steer with your left thumb and use the Drift and Boost buttons.
 - Your best run on this device races you as a ghost. **Copy challenge link** puts your run in the URL, so whoever opens it races your ghost with no server involved.
 

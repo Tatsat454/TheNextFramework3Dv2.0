@@ -5,9 +5,10 @@ import { ROADS, main, branches, LENGTH } from "./track.js";
 const M=main.marks, clamp=(v,a,b)=>v<a?a:v>b?b:v, ease=(a,b,v)=>{v=clamp((v-a)/(b-a),0,1);return v*v*(3-2*v);}, mix=(a,b,k)=>a+(b-a)*k;
 const B=Object.fromEntries(branches.map(b=>[b.id,b]));
 
-// Every metre of road, filed by place, so the land can keep out of its way.
+// Every metre of road, filed by place, so the land can keep out of its way:
+// [x, y, z, half width, road, metre, how far it leans].
 const CELL=24, files=new Map(), key=(x,z)=>Math.floor(x/CELL)+","+Math.floor(z/CELL);
-ROADS.forEach((r,k)=>{ for(let s=0;s<r.n;s+=2){ const id=key(r.px[s],r.pz[s]); (files.get(id)||files.set(id,[]).get(id)).push([r.px[s],r.py[s],r.pz[s],Math.max(r.wl[s],r.wr[s]),k,s]); } });
+ROADS.forEach((r,k)=>{ for(let s=0;s<r.n;s+=2){ const id=key(r.px[s],r.pz[s]); (files.get(id)||files.set(id,[]).get(id)).push([r.px[s],r.py[s],r.pz[s],Math.max(r.wl[s],r.wr[s]),k,s,Math.abs(r.ry[s])]); } });
 export function roadsNear(x,z,reach){
   const out=[], n=Math.ceil(reach/CELL);
   for(let i=-n;i<=n;i++) for(let j=-n;j<=n;j++){ const f=files.get(key(x+i*CELL,z+j*CELL)); if(f) for(const p of f) if((p[0]-x)**2+(p[2]-z)**2<(reach+p[3])**2) out.push(p); }
@@ -67,7 +68,13 @@ function shape(def){
     }
     if(def.pits) for(const [px,pz,rx,rz,deep] of def.pits){const d=Math.max(Math.abs(x-px)/rx,Math.abs(z-pz)/rz);h-=deep*ease(1.12,.92,d);}
     const q=Math.hypot(x-cx,z-cz)/edge(x,z);
-    return h-ease(.86,1.02,q)*(3.5+2.5*rough(x*.09,z*.09,7))*(near<12?.35:1);
+    h-=ease(.86,1.02,q)*(3.5+2.5*rough(x*.09,z*.09,7))*(near<12?.35:1);
+    // Whatever the hills would like, every road that passes keeps a clear cutting.
+    if(def.roads!==false) for(const p of roadsNear(x,z,15)){
+      const d=Math.max(0,Math.hypot(p[0]-x,p[2]-z)-p[3]), top=p[1]-1-p[6]*p[3]*1.05+Math.max(0,d-3.5)*1.35;
+      if(h>top&&h<p[1]+34) h=top;
+    }
+    return h;
   }
   return {rim,SEG,edge,height,cx,cz,def,inside:(x,z,k=.94)=>Math.hypot(x-cx,z-cz)<edge(x,z)*k};
 }
@@ -108,7 +115,7 @@ export const TRIPLANAR=`
     if(a.y>a.x&&a.y>a.z){q=p.xz;V=vec3(0.,0.,1.);}else if(a.x>a.z){q=p.zy;U=vec3(0.,0.,1.);}
     q*=k;float lod=max(.7,log2(far*k*1.1)),e=exp2(lod)/512.;
     float h=textureLod(t,q,lod).g,hu=textureLod(t,q+vec2(e,0.),lod).g,hv=textureLod(t,q+vec2(0.,e),lod).g;
-    vec3 g=(U*(hu-h)+V*(hv-h))*deep*smoothstep(150.,30.,far)*k/e;
+    vec3 g=(U*(hu-h)+V*(hv-h))*deep*(1.-smoothstep(30.,150.,far))*k/e;
     return normalize(n-g+n*dot(g,n));
   }
   vec3 toView(vec3 n){return normalize((viewMatrix*vec4(n,0.)).xyz);}`;
@@ -119,7 +126,7 @@ export function groundMaterial(){
       vec3 n=normalize(vN);float big=noise2(vW.xz*.021)*.6+noise2(vW.xz*.07+3.)*.4;
       vec3 r=tri(rock,vW,n,.062),r2=tri(rock,vW+17.,n,.017);
       float strata=.82+.3*noise2(vec2(vW.y*.34+big*2.,big*3.));
-      r=r*mix(vec3(1.),r2*1.9,.55)*strata*mix(vec3(1.12,.98,.94),vec3(.80,.80,1.05),smoothstep(10.,-60.,vW.y-0.));
+      r=r*mix(vec3(1.),r2*1.9,.55)*strata*mix(vec3(1.12,.98,.94),vec3(.80,.80,1.05),(1.-smoothstep(-60.,10.,vW.y-0.)));
       vec3 g=texture2D(grass,vW.xz*.075).rgb*mix(vec3(1.),texture2D(grass,vW.zx*.019).rgb*2.4,.6);
       g*=mix(vec3(.86,1.02,.78),vec3(1.28,1.12,.70),big);
       float flat_=smoothstep(.60,.80,n.y+(big-.5)*.24)*smoothstep(.4,.9,vTop);
@@ -218,6 +225,8 @@ export function createLand(scene){
     mesh.castShadow=cast;mesh.receiveShadow=receive;if(material===leaf) mesh.customDepthMaterial=depth;
     mesh.computeBoundingSphere();scene.add(mesh);return mesh;
   };
+  // How far each tree spreads and how tall it stands, so none leans over a road.
+  const reach=Object.fromEntries(["pink","green"].map(name=>{let w=0,h=0;for(const g of kinds[name]){const p=g.attributes.position;for(let i=0;i<p.count;i++){w=Math.max(w,Math.hypot(p.getX(i),p.getZ(i)));h=Math.max(h,p.getY(i));}}return [name,[w,h]];}));
   const upright=(x,y,z,k,yaw,tilt=0)=>mat.clone().compose(p.set(x,y,z),q.setFromEuler(e.set(tilt,yaw,tilt*.6)),s.set(k,k*(.9+.2*((yaw*7)%1)),k));
 
   function dressing(land,{trees,pink,grass=true,big=1}){
@@ -228,9 +237,11 @@ export function createLand(scene){
     for(let i=0,made=0;i<trees*9 && made<trees;i++){
       const a=r()*6.283,k=Math.sqrt(r())*.93,d=edge(cx+Math.cos(a),cz+Math.sin(a))*k,x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
       if(noise3(x*.024,z*.024,def.seed)<-.12-.25*r()) continue; // groves with clearings between
-      const y=height(x,z); if(slope(x,z)>.75 || !free(x,y,z,4.6*big,15*big)) continue;
-      made++; const kind=noise3(x*.012+9,z*.012,def.seed)*.55+.5+(r()-.5)*.35<pink?"pink":"green";
-      add(kind,upright(x,y-.2,z,r.between(.85,1.5)*big,r()*6.283));
+      const y=height(x,z); if(slope(x,z)>.75) continue;
+      const kind=noise3(x*.012+9,z*.012,def.seed)*.55+.5+(r()-.5)*.35<pink?"pink":"green";
+      const size=r.between(.85,1.5)*big, yaw=r()*6.283, [wide,tall]=reach[kind];
+      if(!free(x,y,z,wide*size+1.6,tall*size*1.1+1)) continue;
+      made++; add(kind,upright(x,y-.2,z,size,yaw));
       if(r()<.7) add(r()<.3?"bushP":"bushG",upright(x+r.between(-4,4),height(x,z)-.1,z+r.between(-4,4),r.between(.7,1.3)*big,r()*6.283));
     }
     for(let i=0;i<trees*1.6;i++){
@@ -251,6 +262,7 @@ export function createLand(scene){
     }
     for(let i=0;i<trees*.8;i++){ // ivy over the edge
       const a=r()*6.283,d=edge(cx+Math.cos(a),cz+Math.sin(a))*1.005,x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
+      if(roadsNear(x,z,5).some(p=>Math.abs(p[1]-height(x,z))<14)) continue;
       add("vine",mat.clone().compose(p.set(x,height(x,z)-.6,z),q.setFromEuler(e.set(0,Math.atan2(Math.cos(a),Math.sin(a)),0)),s.setScalar(r.between(1.2,3.4)*big)));
     }
     const shades=[new T.Color("#ffffff"),new T.Color("#ffe3da"),new T.Color("#f3d9ff"),new T.Color("#fff6d8")];
@@ -270,12 +282,14 @@ export function createLand(scene){
   steps.push(()=>{
     const r=dice(77), shapes=[0,1,2].map(i=>{
       const def={id:"far"+i,x:0,z:0,rx:[62,88,46][i],rz:[54,60,50][i],y:0,deep:[84,96,92][i],hills:7,seed:101+i*13,ground:[],peak:[[8,4,24,34],[-26,6,30,22],[0,0,18,40]][i]};
-      const land=shape(def);return {land,geometry:islandGeometry(land,{rings:9,under:8,sides:44}),small:islandGeometry(land,{rings:4,under:5,sides:20})};
+      const land=shape({...def,roads:false});return {land,geometry:islandGeometry(land,{rings:9,under:8,sides:44}),small:islandGeometry(land,{rings:4,under:5,sides:20})};
     });
-    const spots=[];
+    const spots=[], clear=(x,y,z,k)=>!roadsNear(x,z,k*108+18).some(p=>p[1]>y-k*120-16&&p[1]<y+k*70+16);
     for(let i=0;i<30;i++){
       const a=i/30*6.283+r()*.16,d=i%3?r.between(640,1500):r.between(470,640),x=Math.cos(a)*d+30,z=Math.sin(a)*d+30,k=r.between(.45,1.25)*(d>900?1.7:1);
-      spots.push({x,y:r.between(-70,150)+(d>900?20:0),z,k,yaw:r()*6.283,kind:Math.floor(r()*3)});
+      const o={x,y:r.between(-70,150)+(d>900?20:0),z,k,yaw:r()*6.283,kind:Math.floor(r()*3)};
+      while(!clear(o.x,o.y,o.z,o.k)){o.x+=Math.cos(a)*30;o.z+=Math.sin(a)*30;} // drift outwards until no road passes through
+      spots.push(o);
     }
     // A few small stones close to the road, for something to rush past.
     for(let i=0;i<46;i++){const a=r()*6.283,d=r.between(120,560),x=Math.cos(a)*d+40,z=Math.sin(a)*d+40,y=r.between(-60,150),k=r.between(.05,.16);if(!roadsNear(x,z,k*90+16).some(p=>Math.abs(p[1]-y)<k*110+22)&&!ISLANDS.some(o=>Math.hypot(x-o.x,z-o.z)<Math.max(o.rx,o.rz)*1.2+k*60&&y<o.y+40&&y>o.y-o.deep)) spots.push({x,y,z,k,yaw:r()*6.283,kind:2});}

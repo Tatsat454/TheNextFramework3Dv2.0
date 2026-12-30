@@ -4,7 +4,7 @@
 // The road is a ribbon: a centre line sampled every metre, with its own frame
 // (forward, right, up) so it can bank, corkscrew and pass over itself.
 // x is east, z is south, y is up. The start line faces west.
-export const COURSE="stormbreak-1";
+export const COURSE="stormbreak-2";
 export const LAPS=3;
 
 const RAD=Math.PI/180;
@@ -118,7 +118,6 @@ function ribbon(id,laid,closed,shape){
   // Bank follows the corner, softened so the road twists gently.
   let bank=flat.map((k,i)=>clamp(k*lean[i],-.62,.62));
   for(let pass=0;pass<3;pass++) bank=bank.map((_,i)=>{let s=0;for(let j=-8;j<=8;j++) s+=bank[at(i+j)];return s/17;});
-  if(shape.ends) for(let i=0;i<n;i++) bank[i]=mix(bank[i],i<n/2?shape.ends[0]:shape.ends[1],smooth(clamp(1-Math.min(i,n-1-i)/24,0,1)));
   for(let i=0;i<n;i++){
     const t=T[i], q=level[i], a=bank[i]+roll[i]*RAD, c=Math.cos(a), s=Math.sin(a);
     const u=[q[1]*t[2]-q[2]*t[1],q[2]*t[0]-q[0]*t[2],q[0]*t[1]-q[1]*t[0]];
@@ -127,6 +126,13 @@ function ribbon(id,laid,closed,shape){
     [r.tx[i],r.ty[i],r.tz[i]]=t.map(round);
     [r.rx[i],r.ry[i],r.rz[i]]=R.map(round);
     [r.ux[i],r.uy[i],r.uz[i]]=U.map(round);
+  }
+  // Where a branch meets the main road it borrows that road's slope and bank.
+  if(shape.join) for(const [here,there,step] of [[0,shape.join[0],1],[n-1,shape.join[1],-1]]) for(let i=0;i<30;i++){
+    const a=here+i*step, b=there+i*step, k=smooth(1-i/30), own=v=>["x","y","z"].map(c=>mix(r[v+c][a],main[v+c][b],k));
+    const unit=v=>{const m=Math.hypot(...v);return v.map(c=>c/m);}, cross=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];
+    const t=unit(own("t")), u0=own("u"), o=u0[0]*t[0]+u0[1]*t[1]+u0[2]*t[2], u=unit(u0.map((c,j)=>c-t[j]*o)), q=cross(t,u);
+    ["x","y","z"].forEach((c,j)=>{r["t"+c][a]=round(t[j]);r["u"+c][a]=round(u[j]);r["r"+c][a]=round(q[j]);});
   }
   for(let i=0;i<n;i++){
     const a=at(i-1), b=at(i+1), d=closed||(i&&i<n-1)?2:1;
@@ -140,7 +146,8 @@ function ribbon(id,laid,closed,shape){
   for(const key of ["turn","crest","wl","wr","carry"]) r[key]=r[key].map(v=>Math.round(v*1e6)/1e6);
   r.gaps=(shape.gaps||[]).map(([a,b,kick])=>[Math.round(marks[a]),Math.round(marks[b]),kick]); // from, to, launch speed off the kicker
   r.magnet=(shape.magnet||[]).map(([a,b])=>[marks[a],marks[b]]);
-  r.open=(shape.open||[]).map(([a,b,side])=>[Math.round(typeof a==="number"?a:marks[a]),Math.round(typeof b==="number"?b:marks[b]),side]); // no rail here
+  const spot=a=>Math.round(typeof a==="number"?a:Array.isArray(a)?marks[a[0]]+a[1]:marks[a]);
+  r.open=(shape.open||[]).map(([a,b,side])=>[spot(a),spot(b),side]); // no rail here
   return r;
 }
 
@@ -181,16 +188,17 @@ const main=(()=>{
     lean:[["start",3],["cliffs",6],["cliffs-end",7],["temple",2],["hall",2],["spiral",8],["spiral-end",8],["falls",14],["inner-fork",30],["helix-end",30],["rider-fork",10],["tunnel-lead",10],["tunnel",32],["tunnel-end",26],["launch",4],["grid",2]],
     carry:[["start",.3],["cliffs",.3],["cliffs-end",.35],["temple",.3],["spiral",.55],["spiral-end",.4],["falls",.5],["helix-end",.55],["rider-lead",.35],["tunnel-lead",.4],["tunnel",.8],["tunnel-end",.8],["launch",.3]],
     roll:[["screw",0],[["screw",8],0],[["screw-end",-8],360],["screw-end",360]],
-    gaps:[["break","break-end",13],["bridge-end","falls",15.5],["launch","landing",17.5]],
+    gaps:[["break","break-end",10],["bridge-end","falls",12.5],["launch","landing",14]],
     magnet:[["tunnel","tunnel-end"]],
     // Where the rail is missing: -1 left, 1 right.
-    open:[["h2","leap-fork",-1],["h3","t3",1],["h4","t4",-1],["passage-join","break",-1],["passage-join","break",1],["break","bridge-end",-1],["break","bridge-end",1],["bridge-end","falls",-1],["bridge-end","falls",1],["launch","landing",-1],["launch","landing",1]]
+    open:[["h2","leap-fork",-1],["h3","t3",1],["h4","t4",-1],["passage-join","break",-1],[["passage-join",56],"break",1],["break","bridge-end",-1],["break","bridge-end",1],["bridge-end","falls",-1],["bridge-end","falls",1],["launch","landing",-1],["launch","landing",1]]
   });
 })();
 
 // A branch leaves the main road at an offset, and comes back at one. Its first
 // and last metres share the main road's frame, so changing roads is seamless.
-const LANE=6;
+// It runs far enough out that one wall fits between the two.
+export const LANE=6, WALL=1.6;
 function branch(id,{from,to,out,back,draw,shape,name}){
   const a=Math.round(main.marks[from]), b=Math.round(main.marks[to]);
   const side=(s,x)=>[main.px[s]+main.rx[s]*x,main.py[s]+main.ry[s]*x,main.pz[s]+main.rz[s]*x];
@@ -199,35 +207,36 @@ function branch(id,{from,to,out,back,draw,shape,name}){
   draw(p);
   p.sweep(...side(b-20,back),main.tx[b-20],main.tz[b-20]);
   for(let i=16;i>=0;i-=4) p.pts.push(side(b-i,back));
-  const lean=s=>Math.asin(clamp(-main.ry[s],-1,1));
   const laid=lay(p,false);
-  const r=ribbon(id,laid,false,{left:[[0,LANE]],right:[[0,LANE]],lean:[[0,8]],carry:[[0,.4]],ends:[lean(a),lean(b)],...shape});
+  const r=ribbon(id,laid,false,{left:[[0,LANE]],right:[[0,LANE]],lean:[[0,8]],carry:[[0,.4]],join:[a,b],...shape});
   return Object.assign(r,{name,from:a,to:b,out,back,side:Math.sign(out),joinSide:Math.sign(back)});
 }
 
 const branches=[
   // Cloud Leap: straight on where the road hairpins. Needs a boost to reach the far island.
-  branch("leap",{name:"Cloud Leap",from:"leap-fork",to:"passage-fork",out:-13,back:-14,
-    draw:p=>p.line(-364,49,218).mark("lip").line(-370,50,218).line(-426,44,216).mark("far").line(-440,43,215).arc(-440,167,48,90,180,55),
-    shape:{gaps:[["lip","far",10.5]],open:[["lip","far",-1],["lip","far",1]],left:[[0,LANE],["far",8],[["far",40],LANE]],right:[[0,LANE],["far",8],[["far",40],LANE]]}}),
+  branch("leap",{name:"Cloud Leap",from:"leap-fork",to:"passage-fork",out:-14.6,back:-15.6,
+    draw:p=>p.line(-364,49,219.6).mark("lip").line(-370,50,219.6).line(-426,44,216).mark("far").line(-440,43,215).arc(-440,167,48,90,180,55),
+    shape:{gaps:[["lip","far",14.5]],open:[["lip","far",-1],["lip","far",1]],left:[[0,LANE],["far",8],[["far",40],LANE]],right:[[0,LANE],["far",8],[["far",40],LANE]]}}),
   // Temple Passage: a cracked wall, then crystal caves under the hill.
-  branch("passage",{name:"Temple Passage",from:"passage-fork",to:"passage-join",out:14,back:15,
-    draw:p=>p.arc(-330,-10,38,180,270,90).mark("wall").line(-275,98,-50).arc(-275,-108,58,90,0,109).line(-217,118,-150),
+  branch("passage",{name:"Temple Passage",from:"passage-fork",to:"passage-join",out:15.6,back:17,
+    draw:p=>p.arc(-330,-11.6,36.4,180,270,90).mark("wall").line(-275,98,-50).arc(-275,-108,58,90,0,109).line(-217,118,-150),
     shape:{left:[[0,LANE],[70,5.4]],right:[[0,LANE],[70,5.4]],lean:[[0,9]]}}),
   // The inner line: half the distance around the cascade, behind the water.
-  branch("inner",{name:"Cascade Line",from:"inner-fork",to:"inner-join",out:13.5,back:14,
+  branch("inner",{name:"Cascade Line",from:"inner-fork",to:"inner-join",out:16.6,back:16.4,
     draw:p=>p.sweep(287,47,-152,0,-1),
     shape:{lean:[[0,20]],carry:[[0,.5]]}}),
   // Storm Rider: once the wind is up, ride it over both hairpins.
-  branch("rider",{name:"Storm Rider",from:"rider-fork",to:"rider-join",out:-13.5,back:-14,
-    draw:p=>p.line(524,-14,-76).mark("lift").sweep(600,2,-14,0,1).line(599,-4,14).mark("drop"),
-    shape:{gaps:[["lift","drop",9]],open:[["lift","drop",-1],["lift","drop",1]],left:[[0,LANE],["lift",7],["drop",9]],right:[[0,LANE],["lift",7],["drop",9]],carry:[[0,.5],["lift",.75],["drop",.5]]}})
+  branch("rider",{name:"Storm Rider",from:"rider-fork",to:"rider-join",out:-16.1,back:-16.1,
+    draw:p=>p.line(524,-14,-79).mark("lift").sweep(600,2,-14,0,1).line(599,-4,14).mark("drop"),
+    shape:{gaps:[["lift","drop",9]],open:[["lift","drop",-1],["lift","drop",1]],left:[[0,LANE],["lift",7],["drop",9],[["drop",14],9],[["drop",50],LANE]],right:[[0,LANE],["lift",7],["drop",9],[["drop",14],9],[["drop",50],LANE]],carry:[[0,.5],["lift",.75],["drop",.5]]}})
 ];
 export const ROADS=[main,...branches];
 // Under a roof the rain cannot reach you: 0 in the open, 1 in Thunder Tunnel and Temple Passage.
 export const PASSAGE_ROOF=[44,236];
 const sheltered=(s,from,to)=>Math.max(0,Math.min(1,(s-from)/16,(to-s)/16));
-export const cover=(road,s)=>road===0?sheltered(s,main.marks.tunnel,main.marks["tunnel-end"]):branches[road-1]?.id==="passage"?sheltered(s,...PASSAGE_ROOF):0;
+// The tunnel closes over the road once Storm Rider has come back in.
+export const TUBE=[Math.round(main.marks.tunnel)+50,Math.round(main.marks["tunnel-end"])];
+export const cover=(road,s)=>road===0?sheltered(s,...TUBE):branches[road-1]?.id==="passage"?sheltered(s,...PASSAGE_ROOF):0;
 export { main, branches };
 export const LENGTH=main.n;
 
@@ -241,7 +250,7 @@ for(const b of branches){
       w[s]=Math.max(w[s],mix(w[s],edge,smooth(1-i/reach)));
     }
   };
-  grow(b.from,b.id==="inner"?FLARE:FORK,Math.abs(b.out)+LANE,b.side);
+  grow(b.from,b.id==="inner"?88:FORK,Math.abs(b.out)+LANE,b.side);
   const w=b.joinSide<0?main.wl:main.wr;
   for(let i=0;i<=FLARE;i++){ const s=(b.to+i)%LENGTH; w[s]=Math.max(w[s],mix(Math.abs(b.back)+LANE,w[s],smooth(i/FLARE))); }
 }
@@ -297,8 +306,9 @@ row("leap",10,0,0,4); row("leap",Math.round(B.leap.marks.far)+30,0,0,8,12); row(
 // Temple slabs over the chasm. They hold still on lap one, then slide.
 export const CHASM={from:at("chasm"),to:at("chasm-end"),ledge:-5.2,
   slabs:[0,1,2].map(i=>({s:at("chasm",9.5+i*16),half:7,x:3.4,wide:5.2,swing:4.6,phase:i*2.1}))};
-// Stone fists over the temple floor, from lap two.
-export const FISTS=[["court",9,-3.6],["court",22,3.6],["hall",10,3.8],["hall",20,-3.8],["spiral",70,3.4],["spiral",120,-3.4]]
+// Stone fists over the temple floor, from lap two. Each stands on a straight or inside a bend,
+// where a kart sliding wide goes clear of it, and leaves the other half of the road open.
+export const FISTS=[["temple",-27,3.4],["court",15,4],["spiral",70,-3.4],["spiral",120,3.4],["spiral",170,-3.4]]
   .map(([m,o,x],i)=>({s:at(m,o),x,half:2.7,phase:i*97}));
 // Pieces of road that fall away on the last lap. The other side always holds.
 export const COLLAPSE=[

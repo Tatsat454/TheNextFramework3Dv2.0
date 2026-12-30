@@ -135,7 +135,7 @@ export function createCrystals(scene){
   const list=[],g=new T.CylinderGeometry(.34,.5,2,6,1);g.translate(0,1,0);
   const tip=new T.ConeGeometry(.34,.8,6).translate(0,2.4,0),merged=new T.BufferGeometry(),A=g.toNonIndexed(),B=tip.toNonIndexed();
   for(const k of ["position","normal","uv"]) merged.setAttribute(k,new T.Float32BufferAttribute([...A.attributes[k].array,...B.attributes[k].array],k==="uv"?2:3));
-  const m=shine({add:false,haze:.4,surface:`vec3 n=normalize(cross(dFdx(vW),dFdy(vW))),e=normalize(cameraPosition-vW);float f=pow(1.-abs(dot(n,e)),1.6),k=.5+.5*sin(uT*1.6+vW.x*.2+vW.z*.17);
+  const m=shine({add:false,haze:.4,surface:`vec3 n=normalize(cross(dFdx(vW),dFdy(vW))+1e-12),e=normalize(cameraPosition-vW);float f=pow(clamp(1.-abs(dot(n,e)),0.,1.),1.6),k=.5+.5*sin(uT*1.6+vW.x*.2+vW.z*.17);
     float inner=noise2(vW.xy*1.3+vW.z)*.5+.35;c=vTint*(inner*(.65+.35*k)+f*1.6)*mix(1.,1.5,uStorm)+vec3(.9)*pow(f,4.);`});
   return {
     cluster(x,y,z,size,color,n=6,r=Math.random){
@@ -181,8 +181,8 @@ export function createSigns(scene){
       const mesh=new T.InstancedMesh(q,shine({add:false,haze:.45,uniforms:{map:{value:map}},pars:"uniform sampler2D map;varying float w;",vertexPars:"attribute float word;varying float w;",vertexMain:"w=word;",
         surface:`float t=texture2D(map,vec2(vUv.x,1.-(w+1.-clamp(vUv.y*1.5-.25,0.,1.))*102./1024.)).r;
           float e=min(min(vUv.x*9.,(1.-vUv.x)*9.),min(vUv.y,1.-vUv.y)),scan=.88+.12*sin(vW.y*30.-uT*9.);
-          float sweep_=smoothstep(.06,.0,abs(vUv.x-fract(uT*.22)*1.4+.2+vUv.y*.08));
-          c=(vTint*(smoothstep(.075,.045,e)*2.+.10+sweep_*.35)+mix(vTint,vec3(1.),.72)*t*2.3)*scan;a=.93;`}),list.length);
+          float sweep_=(1.-smoothstep(.0,.06,abs(vUv.x-fract(uT*.22)*1.4+.2+vUv.y*.08)));
+          c=(vTint*((1.-smoothstep(.045,.075,e))*2.+.10+sweep_*.35)+mix(vTint,vec3(1.),.72)*t*2.3)*scan;a=.93;`}),list.length);
       mesh.material.transparent=true;const col=new T.Color();list.forEach(([,m,color],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,col.set(color));});mesh.frustumCulled=false;mesh.renderOrder=3;scene.add(mesh);return mesh;
     }
   };

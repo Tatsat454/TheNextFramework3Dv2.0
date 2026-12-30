@@ -17,7 +17,7 @@ export const NOISE=`
 `;
 export const AIR=`
   uniform float uT,uStorm,uFlash;uniform vec3 uSun;
-  float sunward(vec3 d){return .5+.5*dot(normalize(d.xz+vec2(1e-4)),normalize(uSun.xz));}
+  float sunward(vec3 d){return clamp(.5+.5*dot(normalize(d.xz+vec2(1e-4)),normalize(uSun.xz)),0.,1.);}
   vec3 skyColor(vec3 d){
     float w=sunward(d),h=max(d.y,0.),w3=w*w*w;
     vec3 calm=mix(vec3(.50,.27,.60),vec3(1.62,.68,.28),w3);
@@ -31,7 +31,7 @@ export const AIR=`
   vec3 airy(vec3 c,vec3 p){
     vec3 v=p-cameraPosition;float d=length(v);v/=max(d,.001);
     float thick=mix(1750.,900.,uStorm),f=1.-exp(-pow(d/thick,1.35));
-    f=max(f,.85*smoothstep(20.,-105.,p.y)*smoothstep(20.,260.,d)); // the cloud sea swallows whatever sinks into it
+    f=max(f,.85*(1.-smoothstep(-105.,20.,p.y))*smoothstep(20.,260.,d)); // the cloud sea swallows whatever sinks into it
     vec3 h=skyColor(vec3(v.x,.03+max(v.y,0.)*.4,v.z));
     return mix(c,h,min(f,.97));
   }

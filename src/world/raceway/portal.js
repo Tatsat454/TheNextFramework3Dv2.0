@@ -54,8 +54,8 @@ export function createRaceGate({heightAt,colliders,renderer}){
         vec3 seen=film(texture2D(view,gl_FragCoord.xy/size+wave).rgb*1.12);
         float a=atan(q.y,q.x),r=length(q);
 float arms=.5+.5*sin(a*3.+log(r+.06)*7.+t*1.9+1.4*sin(a*2.-t*.6)),fine=.5+.5*sin(a*7.+log(r+.05)*13.+t*3.1);
-        vec3 idle=mix(vec3(.022,.010,.085),vec3(.24,.075,.72),arms*arms*smoothstep(1.35,.1,r));
-        idle+=vec3(.18,.42,.9)*pow(fine*arms,4.)*smoothstep(1.2,.2,r)+vec3(1.,.72,1.25)*exp(-r*r*16.);
+        vec3 idle=mix(vec3(.022,.010,.085),vec3(.24,.075,.72),arms*arms*(1.-smoothstep(.1,1.35,r)));
+        idle+=vec3(.18,.42,.9)*pow(fine*arms,4.)*(1.-smoothstep(.2,1.2,r))+vec3(1.,.72,1.25)*exp(-r*r*16.);
         idle+=vec3(.75,.8,1.4)*pow(max(0.,sin(t*1.7)*sin(t*5.3)*sin(t*.61+1.)),6.)*arms;
         vec3 c=mix(idle,seen,ready)+vec3(.20,.62,1.15)*rim*rim*(.65+.35*sin(t*3.+a*4.));
         gl_FragColor=vec4(c,1.);

@@ -1,5 +1,5 @@
 import { ROADS, main, branches, LENGTH, LAPS, CHASM, COLLAPSE, FISTS, CRYSTALS, wrap } from "./track.js";
-import { racer, advance, packInput, progress, distance, forkOpen, slabX, fist, sin, TOP, TIERS, PASSAGE } from "./sim.js";
+import { racer, advance, packInput, progress, distance, forkOpen, slabX, sin, TOP, TIERS, PASSAGE } from "./sim.js";
 
 // Eleven rivals. Each drives the same kart as the player with the same eight
 // buttons, and reads the road ahead to decide what to press.
@@ -45,12 +45,12 @@ export function pilot(index=0,only=0){
       target=read(line,road,s+reach)*w(s+reach)*.72+who.lane*2.4;
       const lim=w(s+reach); target=clamp(target,-lim,lim);
     }
+    let turnOff=0; // where the chosen shortcut leaves
     if(!r.road){
-      let turnOff=0; // where the chosen shortcut leaves
       // Shortcuts, when the nerve and the tank allow.
       for(let k=1;k<ROADS.length;k++){
         const b=ROADS[k], gap=b.from-s;
-        if(gap>-2 && gap<120){
+        if(gap>-2 && gap<135){
           const key=k+":"+r.lap;
           plan[key]??=only?k===only&&forkOpen(r,k):forkOpen(r,k) && chance(k,r.lap)<who.bold*(k===PASSAGE?(r.lap===LAPS?.8:.4):.55) && (k!==1 || r.tank>.3);
           target=plan[key]?b.out:clamp(target,b.side<0?-4:-9,b.side>0?4:9);
@@ -65,9 +65,10 @@ export function pilot(index=0,only=0){
       if(r.lap===LAPS) for(const c of COLLAPSE) if(s>c.from-120 && s<c.to+2)
         target=c.x0>-50 ? (c.x0-read(main.wl,main,c.from+10))/2 : (c.x1+read(main.wr,main,c.from+10))/2;
       if(r.lap>1){
-        for(const f of FISTS){
-          const d=f.s-s;
-          if(d>-4 && d<48){ const q=fist(f,r.tick+d/v*60,r.lap); if(q.down>.05||q.shake) target=f.x>0?Math.min(target,-2.8):Math.max(target,2.8); }
+        // Keep to the clear side of every ram, and let the nearest one decide.
+        for(let i=FISTS.length-1;i>=0;i--){
+          const f=FISTS[i], d=f.s-s, clear=f.half+2.2;
+          if(d>-4 && d<64) target=f.x>0?Math.min(target,f.x-clear):Math.max(target,f.x+clear);
         }
         const b=r.bolt;
         if(b.hit>r.tick && Math.abs(target-b.x)<4.6 && b.s>s) target=b.x>0?b.x-5.4:b.x+5.4;
@@ -82,23 +83,25 @@ export function pilot(index=0,only=0){
     const need=hold+(aim-r.th)*(r.drift?3.4:4.2);
     const cap=1.36-.44*Math.min(1,v/52);
     // Long bends are worth a drift. Hold it until the sparks turn, or the road straightens.
-    const long=Math.abs(near)>.013 && Math.abs(far)>.013 && near*far>0 && Math.abs(near)*v*(1-read(road.carry,road,s))>.45;
+    const long=Math.abs(near)>.013 && Math.abs(far)>.013 && near*far>0 && Math.abs(near)*v*(1-read(road.carry,road,s))>.6;
     if(!r.drift && !hop && long && v>24 && r.h===0) hop=near>0?1:-1;
     if(hop && r.drift && (Math.abs(far)<.006 || far*hop<0 || r.slide>TIERS[2]+20)) hop=0;
     if(hop && !r.drift && (Math.abs(near)<.008 || near*hop<0)) hop=0;
     let steer;
     if(r.drift){
       const lean=need*r.drift-1;
+      if(lean<-.9) hop=0; // the drift is carrying us too far in: let go
       steer=r.drift*clamp(lean>0?lean/.62:lean/.52,-1,1);
     }else steer=hop && r.h===0 && !r.drift ? hop : clamp(need/cap,-1,1);
     // Ease off when the corner asks for more than the tyres have.
     let sharp=0;
     for(let d=6;d<v*1.15;d+=6) sharp=Math.max(sharp,Math.abs(read(road.turn,road,s+d))*(1-read(road.carry,road,s+d))/(1+d*.012));
     const limit=(1.3/Math.max(.012,sharp))*.97*who.skill+5;
-    const brake=v>limit+7 && !r.boost, gas=v<limit+3;
+    const leaving=turnOff>s && turnOff-s<80; // no boosting into a turn-off
+    const brake=v>limit+7 && !r.boost, gas=v<limit+3 && !(leaving && v>47);
     const gapSoon=ROADS[r.road].gaps.some(([a,b])=>s>a-70 && s<b);
     const clear=sharp*v<.6;
-    const boost=gas && (gapSoon && r.road===1 || r.road===PASSAGE && s<60 || clear && r.tank>(gapSoon?.05:.5) || r.burning && r.tank>.08 && clear);
+    const boost=gas && !leaving && (gapSoon && r.road===1 || r.road===PASSAGE && s<60 || clear && r.tank>(gapSoon?.05:.5) || r.burning && r.tank>.08 && clear);
     const trick=r.air===14 && r.h>1 && who.bold>.45;
     return packInput(steer,{gas,brake,hop:!!hop||trick,boost});
   };

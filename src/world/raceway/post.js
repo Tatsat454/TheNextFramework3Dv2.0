@@ -8,6 +8,8 @@ export const GRADE=`
     x*=.92;vec3 a=x*(2.51*x+.03)/(x*(2.43*x+.59)+.14);
     float l=dot(a,vec3(.2126,.7152,.0722));return clamp(mix(vec3(l),a,1.16),0.,1.);
   }`;
+// One bad pixel must never spread: anything that is not a sane number counts as black.
+const SANE="vec3 sane(vec3 c){return c.r>=0.&&c.r<6e4&&c.g>=0.&&c.g<6e4&&c.b>=0.&&c.b<6e4?c:vec3(0.);}";
 const VERT=`varying vec2 uv0;void main(){uv0=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 
 export function createPost(renderer){
@@ -19,8 +21,8 @@ export function createPost(renderer){
 
   let scene=null,mips=[],size=new T.Vector2(),levels=5;
   const half={type:T.HalfFloatType,depthBuffer:false};
-  const down=pass({map:{value:null},px:{value:new T.Vector2()},first:{value:0}},`varying vec2 uv0;uniform sampler2D map;uniform vec2 px;uniform float first;
-    vec3 g(vec2 o){return min(texture2D(map,uv0+o*px).rgb,vec3(18.));}
+  const down=pass({map:{value:null},px:{value:new T.Vector2()},first:{value:0}},`varying vec2 uv0;uniform sampler2D map;uniform vec2 px;uniform float first;${SANE}
+    vec3 g(vec2 o){return min(sane(texture2D(map,uv0+o*px).rgb),vec3(18.));}
     void main(){
       vec3 c=g(vec2(0))*.25+(g(vec2(-1,-1))+g(vec2(1,-1))+g(vec2(-1,1))+g(vec2(1,1)))*.125+(g(vec2(-2,0))+g(vec2(2,0))+g(vec2(0,-2))+g(vec2(0,2)))*.0625;
       if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(.85,2.1,l);}
@@ -30,12 +32,12 @@ export function createPost(renderer){
     void main(){gl_FragColor=vec4(gain*(g(0.,0.)*.25+(g(-1.,0.)+g(1.,0.)+g(0.,-1.)+g(0.,1.))*.125+(g(-1.,-1.)+g(1.,-1.)+g(-1.,1.)+g(1.,1.))*.0625),1.);}`);
   up.blending=T.AdditiveBlending;up.transparent=true;
   const last=pass({map:{value:null},soft:{value:null},wide:{value:null},speed:{value:0},sunAt:{value:new T.Vector3()},hurt:{value:0},fade:{value:0},aspect:{value:1},...air},`
-    varying vec2 uv0;uniform sampler2D map,soft,wide;uniform float speed,hurt,fade,aspect,uStorm,uFlash,uT,uRain;uniform vec3 sunAt;${NOISE}${GRADE}
+    varying vec2 uv0;uniform sampler2D map,soft,wide;uniform float speed,hurt,fade,aspect,uStorm,uFlash,uT,uRain;uniform vec3 sunAt;${NOISE}${GRADE}${SANE}
     void main(){
       vec2 m=uv0-vec2(.5,.46);float r=length(m*vec2(min(aspect,1.6),1.));
-      vec3 c=texture2D(map,uv0).rgb;
+      vec3 c=sane(texture2D(map,uv0).rgb);
       float blur=speed*smoothstep(.16,.75,r)*.05;
-      if(blur>.0006){vec3 s=c;float w=1.;for(int i=1;i<6;i++){float k=float(i)/5.;s+=texture2D(map,uv0-m*blur*k).rgb*(1.-k*.5);w+=1.-k*.5;}c=s/w;}
+      if(blur>.0006){vec3 s=c;float w=1.;for(int i=1;i<6;i++){float k=float(i)/5.;s+=sane(texture2D(map,uv0-m*blur*k).rgb)*(1.-k*.5);w+=1.-k*.5;}c=s/w;}
       vec3 bloom=texture2D(soft,uv0).rgb;
       if(sunAt.z>0.){ // shafts, gathered from the already soft image
         vec2 st=(sunAt.xy-uv0)/9.;vec3 g=vec3(0.);vec2 q=uv0;float k=1.;

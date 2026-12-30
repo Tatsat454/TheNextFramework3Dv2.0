@@ -6,8 +6,9 @@ import { distance, progress } from "./sim.js";
 // The race camera: a chase view that follows the road's slope and bank, and a
 // set of trackside shots for the menu and the flag.
 export function createRig(camera,calm){
-  const dir=new T.Vector3(0,0,-1),up=new T.Vector3(0,1,0),eye=new T.Vector3(),aim=new T.Vector3(),v=new T.Vector3(),w=new T.Vector3(),sky=new T.Vector3(0,1,0),f=makeFrame();
-  let shake=0,side=0,roll=0,rise=0,shot=-1,clock=0;
+  const dir=new T.Vector3(0,0,-1),up=new T.Vector3(0,1,0),eye=new T.Vector3(),aim=new T.Vector3(),v=new T.Vector3(),w=new T.Vector3(),sky=new T.Vector3(0,1,0),bend=new T.Vector3(),turn=new T.Quaternion(),f=makeFrame();
+  const was=new T.Vector3(),pace3=new T.Vector3(),sag=new T.Vector3(),give=new T.Vector3(); // last place and speed of the kart; how far the camera is still catching up
+  let shake=0,side=0,roll=0,rise=0,pull=0,shot=-1,clock=0,first=true;
   const zoom=(fov,k)=>{camera.fov+=(fov-camera.fov)*Math.min(1,k);camera.updateProjectionMatrix();};
   const tall=()=>camera.aspect<1?(1-camera.aspect)*26:0;
   return {
@@ -20,14 +21,23 @@ export function createRig(camera,calm){
       const hold=T.MathUtils.smoothstep(k.up.y,.45,.92)*.55;
       up.lerp(v.copy(k.up).lerp(sky,hold).normalize(),ease(7)).normalize();
       side+=((r.drift?-r.drift*1.15:0)-side)*ease(4);rise+=((r.h>.3?Math.min(2.2,r.h*.22):0)-rise)*ease(4);roll+=((still?0:-r.steer*.03-(r.drift||0)*.035)-roll)*ease(6);
-      const back=6.5+pace*.9+(r.boost>0&&!still?.7:0)+tall()*.10+drop*26,high=2.75+rise+drop*10;
+      pull+=((r.boost>0&&!still?.7:0)-pull)*ease(5);
+      // A landing or a crash stops the kart dead. The camera is on a spring, so it dips and settles instead.
+      v.copy(k.at).sub(was).divideScalar(dt);
+      if(snap||first){sag.set(0,0,0);give.set(0,0,0);first=false;}
+      else if(v.distanceTo(pace3)>6) give.add(w.copy(pace3).sub(v)).clampLength(0,42);
+      pace3.copy(v);was.copy(k.at);
+      for(let t=dt;t>0;t-=.008){const h=Math.min(t,.008);give.multiplyScalar(1-24*h).addScaledVector(sag,-144*h);sag.addScaledVector(give,h);}
+      const back=6.5+pace*.9+pull+tall()*.10+drop*26,high=2.75+rise+drop*10;
       w.crossVectors(dir,up).normalize();
-      eye.copy(k.at).addScaledVector(dir,-back).addScaledVector(up,high).addScaledVector(w,side+drop*9);
+      eye.copy(k.at).add(sag).addScaledVector(dir,-back).addScaledVector(up,high).addScaledVector(w,side+drop*9);
       // Look a little into the bend.
-      const road=ROADS[r.road],s=Math.min(r.s+17,road.closed?1e9:road.n-2);frame(road,s,f);
-      aim.copy(k.at).addScaledVector(dir,9).lerp(f.p,.34).addScaledVector(up,1.55-rise*.35);
+      let road=ROADS[r.road],s=r.s+17;if(r.road&&s>road.n-1){s+=road.to-road.n+1;road=main;}frame(road,s,f);
+      // Eased, because a split changes which centre line is being followed.
+      bend.lerp(v.copy(f.p).sub(k.at),ease(9));
+      aim.copy(k.at).addScaledVector(dir,9).lerp(v.copy(k.at).add(bend),.34).addScaledVector(up,1.55-rise*.35);
       camera.position.copy(eye);
-      if(!still&&shake>.01) camera.position.addScaledVector(w,(Math.random()-.5)*shake*.55).addScaledVector(up,(Math.random()-.5)*shake*.45);
+      clock+=dt;if(!still&&shake>.01) camera.position.addScaledVector(w,(Math.sin(clock*71)+Math.sin(clock*113))*shake*.12).addScaledVector(up,(Math.sin(clock*83+1)+Math.sin(clock*127))*shake*.10);
       shake*=Math.exp(-dt*6);
       camera.up.copy(up);camera.lookAt(aim);if(roll) camera.rotateZ(roll);
       zoom(64+tall()+(still?3:pace*9)+(r.boost>0&&!still?9:0),snap?1:dt*5);
@@ -47,9 +57,9 @@ export function createRig(camera,calm){
     orbit(dt,k){
       clock+=dt;const a=2.2+clock*(calm()?0:.22);
       eye.copy(k.at).addScaledVector(k.ahead,Math.cos(a)*7.5).addScaledVector(k.right,Math.sin(a)*7).addScaledVector(k.up,2.5);
-      aim.copy(k.at).addScaledVector(k.up,1.1);camera.position.lerp(eye,1-Math.exp(-dt*3.2));camera.up.lerp(k.up,1-Math.exp(-dt*4)).normalize();camera.lookAt(aim);zoom(50+tall(),dt*2);
+      aim.copy(k.at).addScaledVector(k.up,1.1);camera.position.lerp(eye,1-Math.exp(-dt*3.2));camera.up.lerp(k.up,1-Math.exp(-dt*4)).normalize();turn.copy(camera.quaternion);camera.lookAt(aim);camera.quaternion.slerp(turn,Math.exp(-dt*7));zoom(50+tall(),dt*2);
     },
-    begin(){clock=0;shot=-1;}
+    begin(){clock=0;shot=-1;first=true;}
   };
 }
 const M=main.marks,at=(k,o=0)=>Math.round(M[k]+o);
