@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SOCIALS, stations, walk } from "../src/world/socials.js";
+import { SOCIALS, stations, walk, turn } from "../src/world/socials.js";
+import { createFollowCamera } from "../src/world/followCamera.js";
 import { onRequestGet, onRequestPost } from "../functions/api/contact.js";
 
 const origin="https://example.test";
@@ -24,6 +25,23 @@ test("All five mailboxes are approachable with safe clearance and open aisles",(
   const p={x:1.325,z:7.83};
   for(let i=0;i<145;i++) walk(p,0,-.147);
   assert.ok(p.z< -8 && Math.hypot(p.x,p.z)<=8.651);
+});
+
+test("Dragging turns the post office camera the same way as the island camera",()=>{
+  for(const [dx,dy] of [[40,0],[-40,0],[0,40],[0,-40]]){
+    const listeners={};
+    const canvas={addEventListener:(type,fn)=>listeners[type]=fn,setPointerCapture(){},hasPointerCapture:()=>false};
+    const {state}=createFollowCamera({},canvas);
+    const {targetTheta,targetPhi}=state;
+    listeners.pointerdown({button:0,pointerId:1,clientX:0,clientY:0});
+    listeners.pointermove({pointerId:1,clientX:dx,clientY:dy});
+    const view=turn({yaw:0,pitch:0},dx,dy);
+    assert.equal(Math.sign(view.yaw),Math.sign(state.targetTheta-targetTheta));
+    // A larger orbit angle lowers the camera, so it looks further up.
+    assert.equal(Math.sign(view.pitch),Math.sign(state.targetPhi-targetPhi));
+  }
+  assert.equal(turn({yaw:0,pitch:0},0,-9999).pitch,1.32);
+  assert.equal(turn({yaw:0,pitch:0},0,9999).pitch,-1.12);
 });
 
 test("Mail readiness reveals no secrets and fails closed without a sender",async()=>{

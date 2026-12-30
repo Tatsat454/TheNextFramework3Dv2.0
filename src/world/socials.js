@@ -29,3 +29,11 @@ export function walk(p, dx, dz) {
     }
   }
 }
+
+// Dragging right looks right and dragging down looks down, matching followCamera.js.
+export function turn(from, dx, dy) {
+  return {
+    yaw:from.yaw-dx*.005,
+    pitch:Math.max(-1.12,Math.min(1.32,from.pitch-dy*.004))
+  };
+}
