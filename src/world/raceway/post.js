@@ -40,7 +40,7 @@ export function createPost(renderer){
       if(sunAt.z>0.){ // shafts, gathered from the already soft image
         vec2 st=(sunAt.xy-uv0)/9.;vec3 g=vec3(0.);vec2 q=uv0;float k=1.;
         for(int i=0;i<8;i++){q+=st*.86;g+=texture2D(wide,clamp(q,0.,1.)).rgb*k;k*=.87;}
-        c+=g*.075*sunAt.z*vec3(1.,.82,.62);
+        c+=g*.046*sunAt.z*vec3(1.,.82,.62);
       }
       c+=bloom*mix(.20,.27,uStorm);
       c*=1.-.42*smoothstep(.42,1.02,r);

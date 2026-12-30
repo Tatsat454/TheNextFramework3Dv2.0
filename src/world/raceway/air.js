@@ -20,9 +20,9 @@ export const AIR=`
   float sunward(vec3 d){return .5+.5*dot(normalize(d.xz+vec2(1e-4)),normalize(uSun.xz));}
   vec3 skyColor(vec3 d){
     float w=sunward(d),h=max(d.y,0.),w3=w*w*w;
-    vec3 calm=mix(vec3(.60,.36,.66),vec3(1.75,.80,.36),w3);
-    calm=mix(calm,mix(vec3(.38,.33,.74),vec3(.92,.42,.50),w*w),smoothstep(0.,.26,h));
-    calm=mix(calm,vec3(.10,.17,.52),smoothstep(.1,.72,h));
+    vec3 calm=mix(vec3(.50,.27,.60),vec3(1.62,.68,.28),w3);
+    calm=mix(calm,mix(vec3(.27,.21,.62),vec3(.80,.33,.44),w*w),smoothstep(0.,.26,h));
+    calm=mix(calm,vec3(.07,.10,.42),smoothstep(.1,.72,h));
     vec3 dark=mix(vec3(.115,.085,.24),vec3(.72,.24,.27),w3*w);
     dark=mix(dark,vec3(.085,.055,.19),smoothstep(0.,.2,h));
     dark=mix(dark,vec3(.022,.02,.075),smoothstep(.15,.8,h));
@@ -30,7 +30,7 @@ export const AIR=`
   }
   vec3 airy(vec3 c,vec3 p){
     vec3 v=p-cameraPosition;float d=length(v);v/=max(d,.001);
-    float thick=mix(1500.,820.,uStorm),f=1.-exp(-pow(d/thick,1.35));
+    float thick=mix(1750.,900.,uStorm),f=1.-exp(-pow(d/thick,1.35));
     f=max(f,.85*smoothstep(20.,-105.,p.y)*smoothstep(20.,260.,d)); // the cloud sea swallows whatever sinks into it
     vec3 h=skyColor(vec3(v.x,.03+max(v.y,0.)*.4,v.z));
     return mix(c,h,min(f,.97));

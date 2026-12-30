@@ -8,15 +8,16 @@ import { makeFrame, frame, onRoad } from "./road.js";
 const shared=new Map();
 const once=(k,f)=>shared.get(k)??(shared.set(k,f()),shared.get(k));
 export const materials=()=>once("all",()=>({
-  stone:lit({vertexColors:true,rim:.3,bump:"1.3",uniforms:{stone:{value:texture("stone.jpg")},grass:{value:texture("grass.jpg")}},pars:`uniform sampler2D stone,grass;${TRIPLANAR}`,surface:`
+  stone:lit({vertexColors:true,rim:.3,uniforms:{stone:{value:texture("stone.jpg")},grass:{value:texture("grass.jpg")}},pars:`uniform sampler2D stone,grass;${TRIPLANAR}`,surface:`
     vec3 n=normalize(vN);vec3 x=tri(stone,vW,n,.115);float big=noise2(vW.xz*.09+vW.y*.05);
     x*=mix(vec3(.80,.76,.84),vec3(1.16,1.05,.94),big);
     float moss=smoothstep(.55,.9,n.y)*smoothstep(.35,.62,noise2(vW.xz*.4)+.15);
     x=mix(x,texture2D(grass,vW.xz*.13).rgb*.9,moss*.8);
-    diffuseColor.rgb*=x*1.12;height=dot(x,vec3(.6));`}),
-  hull:lit({vertexColors:true,rim:.55,bump:".6",uniforms:{panel:{value:texture("panel.jpg")}},pars:`uniform sampler2D panel;${TRIPLANAR}`,surface:`
-    vec3 x=tri(panel,vW,normalize(vN),.105);float lamp=smoothstep(.10,.34,x.b-x.r)*smoothstep(.3,.6,x.b);
-    diffuseColor.rgb*=x*.86;height=dot(x,vec3(.4));glow+=vec3(.15,1.1,1.5)*lamp*(1.1+.5*uStorm);`}),
+    diffuseColor.rgb*=x*1.12;normal=toView(emboss(stone,vW,n,.115,.13));`}),
+  hull:lit({vertexColors:true,rim:.55,uniforms:{panel:{value:texture("panel.jpg")}},pars:`uniform sampler2D panel;${TRIPLANAR}`,surface:`
+    vec3 x=tri(panel,vW,normalize(vN),.075);float lamp=smoothstep(.16,.36,x.b-x.r)*smoothstep(.34,.6,x.b);
+    float seam=smoothstep(.30,.62,x.r);x=mix(x,mix(vec3(.50,.54,.66),vec3(.90,.90,.93),seam),.84+.12*smoothstep(20.,120.,length(vW-cameraPosition)));
+    diffuseColor.rgb*=x*1.05;glow+=vec3(.15,1.1,1.5)*lamp*(1.1+.5*uStorm);`}),
   plain:lit({vertexColors:true,rim:.5}),
   glow:shine({vertexColors:true,add:false,haze:.5,surface:`c=vTint*(.93+.07*sin(uT*3.+vW.x*.3+vW.y*.7))*mix(1.,1.35,uStorm);`})
 }));
@@ -91,7 +92,7 @@ export function createWater(scene){
       vec3 v=normalize(vW-cameraPosition);float back=pow(max(dot(v,uSun),0.),3.)*(1.-.85*uStorm);
       vec3 sky_=skyColor(vec3(-uSun.x*.3,.35,uSun.z));
       vec3 deep=mix(vec3(.10,.34,.42),vec3(.05,.11,.22),uStorm),foam=mix(vec3(1.25,1.12,1.10),vec3(.44,.50,.74),uStorm);
-      c=mix(deep+sky_*.22,foam,smoothstep(.34,.86,w+.32*exp(-d*.10)))+vec3(1.4,.8,.4)*back*w*.9+uFlash*vec3(.7,.7,1.2)*w;`});
+      c=mix(deep+sky_*.30,foam*(.72+.28*w),smoothstep(.36,.95,w+.30*exp(-d*.10)))+vec3(1.4,.8,.4)*back*w*.9+uFlash*vec3(.7,.7,1.2)*w;`});
   m.transparent=true;m.depthWrite=false;
   return {
     // `path(u)` gives the lip from one side to the other; the sheet leaps out along `out`.

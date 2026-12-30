@@ -43,7 +43,10 @@ const perMetre=list=>ROADS.map((road,k)=>{
 const crystalAt=perMetre(CRYSTALS);
 const padAt=ROADS.map((road,k)=>PADS.map((p,i)=>({...p,i})).filter(p=>p.road===k));
 
-export function racer(start=0,lane=0){
+// The player lines up eighth of twelve.
+export const GRID=slot=>[Math.floor(slot/2)*7+(slot%2)*3.5,slot%2?-4.2:4.2];
+export function racer(slot=7){
+  const [start,lane]=GRID(slot);
   return {tick:-COUNTDOWN,lap:1,road:0,s:wrap(LENGTH-9-start),x:lane,th:0,v:0,steer:0,h:0,vh:0,air:0,
     drift:0,slide:0,trick:0,boost:0,force:0,tank:.35,stun:0,fall:0,shield:0,revs:0,spin:0,held:0,
     gate:GATES.length,splits:[],time:0,done:false,scrape:0,bump:0,wall:0,wind:0,

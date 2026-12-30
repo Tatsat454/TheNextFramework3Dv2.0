@@ -1,4 +1,4 @@
-import { COURSE } from "./course.js";
+import { COURSE } from "./track.js";
 import { replay, cleanName } from "./sim.js";
 
 const BEST="race-best-"+COURSE, NAME="race-name";

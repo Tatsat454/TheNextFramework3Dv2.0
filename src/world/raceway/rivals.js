@@ -117,7 +117,7 @@ export function soloRun(index=0,limit=60*60*9){
 // and quietly ease off or press on to keep the race close.
 export function createPack(){
   const pack=RIVALS.map((who,i)=>{
-    const row=i<5?i:i, r=racer(Math.floor(row/2)*7+ (row%2)*3.5,(row%2?-1:1)*4.2);
+    const r=racer(i<7?i:i+1);
     return {...who,r,think:pilot(i),shove:0};
   });
   function step(player){

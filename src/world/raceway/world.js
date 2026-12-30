@@ -48,7 +48,7 @@ export function createWorld(scene){
     sky=w.sky=createSky(scene,(x,y,z,s)=>crowded(x,y,z,s));
   }});
 
-  const warm=new T.Color("#ffc890"), pale=new T.Color("#8f9cff"), day=new T.Color("#a79cff"), night=new T.Color("#5a5fae"), low=new T.Color("#8a5a50"), deep=new T.Color("#2a2347"), look=new T.Vector3(), side=new T.Vector3(), rise=new T.Vector3();
+  const warm=new T.Color("#ffc890"), pale=new T.Color("#8f9cff"), day=new T.Color("#bcb2ff"), night=new T.Color("#5a5fae"), low=new T.Color("#8a5a50"), deep=new T.Color("#2a2347"), look=new T.Vector3(), side=new T.Vector3(), rise=new T.Vector3();
   w.steps=steps;
   w.ready=texturesReady;
   w.light={sun,hemi};
@@ -66,7 +66,7 @@ export function createWorld(scene){
     sun.target.position.set(0,0,0).addScaledVector(side,a).addScaledVector(rise,b).addScaledVector(look,c);
     sun.position.copy(sun.target.position).addScaledVector(look,380);
     sun.color.lerpColors(warm,pale,s*.72);sun.intensity=T.MathUtils.lerp(3.9,1.0,s);
-    hemi.color.lerpColors(day,night,s);hemi.groundColor.lerpColors(low,deep,s);hemi.intensity=T.MathUtils.lerp(1.45,1.5,s);
+    hemi.color.lerpColors(day,night,s);hemi.groundColor.lerpColors(low,deep,s);hemi.intensity=T.MathUtils.lerp(1.95,1.75,s);
     for(const [mesh,speed] of w.spin) mesh.rotateZ(dt*speed*(1+s));
     w.ships.forEach((o,i)=>{const t=air.uT.value*(i<1?.0:.05)+i;o.g.position.set(o.x+(i?Math.sin(t*.7)*38:0),o.y+Math.sin(air.uT.value*.5+i*2)*1.6,o.z+(i?Math.cos(t*.7)*38:0));o.g.rotation.set(Math.sin(air.uT.value*.4+i)*.02,o.yaw-(i?t*.7:0),Math.sin(air.uT.value*.6+i)*.03);});
     if(w.cheer) w.cheer.value+=(cheer-w.cheer.value)*Math.min(1,dt*3);

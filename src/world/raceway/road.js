@@ -34,11 +34,11 @@ const colorArray=(name,list)=>`vec3 ${name}(int i){${list.map((c,i)=>i<list.leng
 const floatArray=(name,list)=>`float ${name}(int i){${list.map((v,i)=>i<list.length-1?`if(i==${i})return ${v.toFixed(3)};`:`return ${v.toFixed(3)};`).join("")}}`;
 
 export function roadMaterial(uniforms){
-  return lit({uniforms:{paved:{value:texture("paved.jpg")},stone:{value:texture("stone.jpg")},panel:{value:texture("panel.jpg")},...uniforms},side:T.DoubleSide,rim:.22,bump:".35",
+  return lit({uniforms:{paved:{value:texture("paved.jpg")},stone:{value:texture("stone.jpg")},panel:{value:texture("panel.jpg")},...uniforms},side:T.DoubleSide,rim:.22,
     vertexPars:"attribute vec4 way;varying vec4 vWay;varying float vPart;attribute float part;",vertexMain:"vWay=way;vPart=part;",
     pars:`uniform sampler2D paved,stone,panel;varying vec4 vWay;varying float vPart;${TRIPLANAR}
       ${colorArray("edgeTint",EDGE.map(c=>[c.r,c.g,c.b]))}
-      ${colorArray("roadTint",[[.125,.135,.185],[.185,.170,.180],[.30,.285,.27],[.105,.130,.190],[.150,.180,.195],[.075,.065,.135]])}
+      ${colorArray("roadTint",[[.170,.175,.215],[.235,.215,.215],[.34,.32,.30],[.150,.175,.225],[.195,.220,.230],[.095,.085,.155]])}
       ${floatArray("pavedness",[0,.35,1,0,.55,0])}
       ${floatArray("metal",[.35,0,0,1,0,1])}
       float line(float d,float w){float a=fwidth(d);return 1.-smoothstep(w-a,w+a,abs(d));}`,
@@ -60,7 +60,7 @@ export function roadMaterial(uniforms){
         // Rubber laid down by a season of racing.
         float lay=(smoothstep(1.5,.2,abs(abs(x+sin(s*.013)*2.6)-1.35)))*smoothstep(.35,.7,noise2(vec2(x*.7,s*.045)));
         tar*=1.-.38*lay*(1.-.5*pave);
-        diffuseColor.rgb=tar;height=dot(flag,vec3(.5))*max(pave,.15);
+        diffuseColor.rgb=tar;{vec3 wn_=inverseTransformDirection(normal,viewMatrix);normal=toView(emboss(stone,vW,wn_,.32,.035*(1.-steel)*(1.-pave)));}
         float in_=wide-abs(x);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.76,.74),line(in_-.55,.11)*.7*near*(1.-steel*.8));
         float run=fract(s/14.-uT*1.6);
@@ -78,11 +78,11 @@ export function roadMaterial(uniforms){
       }else if(part==2){
         vec3 q=texture2D(stone,vec2(s,vWay.x)*.09).rgb*vec3(.62,.58,.64);
         vec3 hull=texture2D(panel,vec2(s,vWay.x)*.085).rgb*.42;
-        diffuseColor.rgb=mix(q,hull,max(steel,step(zone,.5)*.9));height=dot(diffuseColor.rgb,vec3(.6));
+        diffuseColor.rgb=mix(q,hull,max(steel,step(zone,.5)*.9));
         glow+=vec3(.2,.8,1.)*smoothstep(.12,.3,hull.b-hull.r)*2.*max(steel,step(zone,.5));
       }else if(part==3){
         vec3 q=texture2D(stone,vec2(s,vWay.x)*.16).rgb*mix(vec3(.92,.86,.84),vec3(.42,.46,.60),steel);
-        diffuseColor.rgb=mix(q,vec3(.70,.72,.78),step(zone,.5)*.7);height=dot(q,vec3(.6));
+        diffuseColor.rgb=mix(q,vec3(.70,.72,.78),step(zone,.5)*.7);
       }else{
         float dash=smoothstep(.0,.08,fract(s/9.-uT*.7))*smoothstep(1.,.75,fract(s/9.-uT*.7));
         diffuseColor.rgb=tint*.2;glow+=tint*(1.5+2.6*dash)*mix(.8,1.6,uStorm);
@@ -227,7 +227,7 @@ export function createRoads(scene){
 
   // ---- Road that falls away --------------------------------------------------
   const drop={value:[0,0,0,0]};
-  const slabMat=lit({uniforms:{stone:{value:texture("stone.jpg")},paved:{value:texture("paved.jpg")},drop},bump:"1.2",side:T.DoubleSide,
+  const slabMat=lit({uniforms:{stone:{value:texture("stone.jpg")},paved:{value:texture("paved.jpg")},drop},side:T.DoubleSide,
     vertexPars:"attribute vec4 way;attribute vec4 heart;varying vec4 vWay;varying float vHot;uniform float drop[4];",
     vertexMain:`vWay=way;float t=way.w<.5?drop[0]:way.w<1.5?drop[1]:way.w<2.5?drop[2]:drop[3];
       float wait=heart.w*.55,fall=max(0.,t-1.-wait),shake=clamp(t*1.4,0.,1.)*step(fall,.001);vHot=clamp(t*1.2,0.,1.);
@@ -235,7 +235,7 @@ export function createRoads(scene){
       rel=vec3(rel.x*ca-rel.y*sa,rel.x*sa+rel.y*ca,rel.z);
       moved=heart.xyz+rel+vec3(sin(uT*47.+heart.w*60.),sin(uT*59.+heart.w*90.),cos(uT*53.+heart.w*40.))*.09*shake-vec3(0.,17.*fall*fall,0.);`,
     pars:"uniform sampler2D stone,paved;varying vec4 vWay;varying float vHot;",
-    surface:`vec2 q=vWay.xy;vec3 x=texture2D(paved,q*.12).rgb*vec3(.92,.80,.78);diffuseColor.rgb=x*(vWay.z>.5?1.:.55);height=dot(x,vec3(.6));
+    surface:`vec2 q=vWay.xy;vec3 x=texture2D(paved,q*.12).rgb*vec3(.92,.80,.78);diffuseColor.rgb=x*(vWay.z>.5?1.:.55);
       // Cracks show from the first lap, and burn once the storm has them.
       float n=noise2(q*.62)+.5*noise2(q*1.7+4.),k=1.-smoothstep(.0,.055,abs(n-.75));
       diffuseColor.rgb*=1.-.8*k;glow+=vec3(3.4,.85,.22)*k*mix(.10*uStorm+.18*step(.9,uStorm),1.6,vHot)*vWay.z;`});
@@ -255,8 +255,8 @@ export function createRoads(scene){
   });
 
   // ---- Temple machinery: sliding slabs and falling fists ---------------------
-  const stone=lit({map:null,vertexColors:false,bump:"1.1",uniforms:{stone:{value:texture("stone.jpg")}},vertexPars:"varying vec3 vO;varying vec3 vNo;",vertexMain:"vO=position;vNo=normal;",
-    pars:`uniform sampler2D stone;varying vec3 vO,vNo;${TRIPLANAR}`,surface:`vec3 x=tri(stone,vO,normalize(vNo),.16);diffuseColor.rgb=x*vec3(.95,.93,.9);height=dot(x,vec3(.6));
+  const stone=lit({map:null,vertexColors:false,uniforms:{stone:{value:texture("stone.jpg")}},vertexPars:"varying vec3 vO;varying vec3 vNo;",vertexMain:"vO=position;vNo=normal;",
+    pars:`uniform sampler2D stone;varying vec3 vO,vNo;${TRIPLANAR}`,surface:`vec3 x=tri(stone,vO,normalize(vNo),.16);diffuseColor.rgb=x*vec3(.95,.93,.9);normal=toView(emboss(stone,vW,normalize(vN),.16,.11));
       float band=abs(vO.y-.05),rune=step(.62,hash1(floor(vec2((vO.x+vO.z)*1.6,3.))))*(1.-smoothstep(.05,.09,abs(fract((vO.x+vO.z)*1.6)-.5)-.22));
       glow+=vec3(.25,1.7,1.05)*(1.-smoothstep(.10,.16,band))*rune*(1.-abs(vNo.y))*(1.2+.6*sin(uT*3.));`});
   const plates=CHASM.slabs.map(q=>{const mesh=new T.Mesh(new T.BoxGeometry(q.wide*2,1.5,q.half*2-.3,1,1,1),stone);mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);return mesh;});

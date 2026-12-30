@@ -1,439 +1,362 @@
 import * as T from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { shared } from "../shading.js";
-import { course, frame } from "./course.js";
-import { TICK, PILOTS, racer, advance, packInput, encode, replay, drive, clock, challengeHash, readChallenge } from "./sim.js";
-import { createRaceScene, makeFrame } from "./scene.js";
-import { playerKart, spiritKart, trail, sparks, streaks, place } from "./karts.js";
-import { raceHUD } from "./hud.js";
-import { raceAudio } from "./audio.js";
+import { air, GLOW } from "./air.js";
+import { ROADS, LAPS, LENGTH, COLLAPSE, FISTS, WINDS, sectionAt } from "./track.js";
+import { TICK, COUNTDOWN, TIERS, RIDER, racer, advance, packInput, encode, decode, replay, clock, distance, progress, gust, gustComing, challengeHash, readChallenge } from "./sim.js";
+import { RIVALS, pilot, createPack } from "./rivals.js";
+import { createWorld } from "./world.js";
+import { createPost } from "./post.js";
+import { createKarts, createTags, dress, HERO, TIER } from "./karts.js";
+import { createSparks, createRibbons, createRush } from "./effects.js";
+import { createRig } from "./rig.js";
+import { makeFrame, frame, onRoad } from "./road.js";
+import { createHud, ordinal } from "./hud.js";
+import { createAudio } from "./audio.js";
 import { fetchBoard, submitRun, personalBest, saveBest, saveName, savedName } from "./board.js";
 
-const lerp=(a,b,k)=>a+(b-a)*k;
-const POSE=["s","x","h","v","vx","steer"];
-const blend=(a,b,k)=>{const out={...b};for(const key of POSE) out[key]=lerp(a[key],b[key],k);return out;};
-
-// An opponent is anything with a name, a colour and pose(tick). Recorded runs do it
-// today. A network racer only needs to return its latest {s,x,h,v,vx,steer}.
-export function recorded(name,color,run){
-  const result=typeof run==="string"?replay(run):run;
-  const r=racer(), states=[{...r}];
-  for(const input of result.inputs){ advance(r,input); states.push({...r}); if(r.done) break; }
-  const last=states.at(-1);
-  return {
-    name,color,time:result.time,splits:result.splits,
-    pose(tick){
-      const i=Math.floor(tick);
-      if(i+1<states.length) return blend(states[i],states[i+1],tick-i);
-      // Roll on past the line instead of freezing under the gate.
-      return {...last,s:last.s+Math.min(400,(tick-states.length+1)*TICK*last.v*.6),vx:0,steer:0};
-    }
-  };
-}
+const lerp=(a,b,k)=>a+(b-a)*k, GHOST="#8df5ff";
+// What a kart looked like a tick ago, for drawing between ticks.
+const KEEP=["road","s","x","h","th","v","steer"];
+const keep=(r,o)=>{for(const k of KEEP) o[k]=r[k];return o;};
+const between=(o,r,k,out)=>{
+  Object.assign(out,r);
+  let ds=r.s-o.s;if(!r.road&&ds<-LENGTH/2) ds+=LENGTH;
+  if(o.road===r.road&&Math.abs(ds)<12){for(const key of KEEP) if(key!=="road"&&key!=="s") out[key]=lerp(o[key],r[key],k);out.s=o.s+ds*k;if(!r.road&&out.s>=LENGTH) out.s-=LENGTH;}
+  return out;
+};
+const tierOf=r=>r.slide>=TIERS[2]?3:r.slide>=TIERS[1]?2:r.slide>=TIERS[0]?1:0;
+// The storm builds through each lap as well as between them.
+const weather=r=>{const k=Math.max(0,Math.min(1,progress(r)/LENGTH));return r.lap===1?.03+.20*k*(r.crossed?1:0):r.lap===2?.46+.22*k:.92+.08*k;};
 
 export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
-  const camera=new T.PerspectiveCamera(62,innerWidth/innerHeight,.3,5200);
-  const world=createRaceScene(), {scene}=world;
+  const camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.3,6000), scene=new T.Scene(), post=createPost(renderer);
   scene.add(camera);
-  const me=playerKart(scene), tail=trail(scene), spray=sparks(scene), rush=streaks(camera);
-  const audio=raceAudio(music);
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-  const sam=recorded(PILOTS.sam.name,PILOTS.sam.color,drive(PILOTS.sam));
-  const pip=recorded(PILOTS.pip.name,PILOTS.pip.color,drive(PILOTS.pip));
-  const f=makeFrame(), look=makeFrame(), eye=new T.Vector3(), aim=new T.Vector3(), upward=new T.Vector3(0,1,0), at=new T.Vector3();
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)"), coarse=matchMedia("(pointer: coarse)"), audio=createAudio(music), rig=createRig(camera,()=>reduced.matches);
+  const crew=[HERO,...RIVALS.map(dress)];
+  let world=null,karts=null,spirit=null,tags=null,spray=null,ribbon=null,rush=null,building=null;
 
-  let active=false,phase="menu",paused=false,t=0,ticks=0,carry=0,count=0,now=racer(),before={...now},inputs=[];
-  let field=[],karts=[],target=sam,best=null,friend=null,board=null,result=null,finished=0,shake=0,shot=-1,posted=false,visit=0;
-  const keys=new Set(), touches=new Map();
-  let touchBoost=false;
+  let active=false,phase="load",paused=false,visit=0,carry=0,inputs=[];
+  let me=racer(),pack=null,auto=null,ghost=null,best=null,friend=null,board=null,result=null,posted=false;
+  let area=-1,place=8,crumbling=0,hold=0,cheer=.3,hurt=0,fade=0,gapNote="",gapTime=0;
+  const old=crew.map(()=>({})), pose=crew.map(()=>({})), ghostOld={}, ghostPose={}, focus=new T.Vector3(), a=new T.Vector3(), b=new T.Vector3(), f=makeFrame();
+  const keys=new Set(), touches=new Map(); let touchBoost=false,touchDrift=false,manual=false;
 
-  const hud=raceHUD({
-    race:start,
-    leave,
-    pause(){ if(phase==="race"||phase==="count") setPaused(!paused); },
-    sound(){ audio.toggle(); hud.sound(audio.audible); },
-    share, submit
-  });
+  const hud=createHud({race:start,leave,pause(){if(phase==="race") setPaused(!paused);},sound(){hud.sound(audio.toggle());},share,submit});
 
-  // Bloom at half size, with a cheaper path for slower devices.
-  let composer=null,bloom=null,quality=2,ratio=1,slow=0,frames=0;
+  // ---- Picture quality ------------------------------------------------------
+  const LEVELS=[{ratio:.7,samples:0,mips:4,shadow:0},{ratio:1,samples:2,mips:4,shadow:1024},{ratio:1.25,samples:4,mips:5,shadow:2048},{ratio:1.6,samples:4,mips:5,shadow:2048}];
+  let quality=coarse.matches?1:2,ratio=1,slow=0,frames=0,settle=0,locked=false;
+  const size=new T.Vector2();
   function resize(){
-    camera.aspect=innerWidth/innerHeight;
-    camera.updateProjectionMatrix();
-    if(!active) return;
-    const wanted=Math.min(devicePixelRatio,quality===2?1.75:quality===1?1.25:1);
-    renderer.setPixelRatio(wanted);
-    renderer.setSize(innerWidth,innerHeight);
-    composer?.setPixelRatio(wanted);
-    composer?.setSize(innerWidth,innerHeight);
-    bloom?.resolution.set(innerWidth/2,innerHeight/2);
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!active) return;
+    const q=LEVELS[quality];renderer.setPixelRatio(Math.min(devicePixelRatio,q.ratio));renderer.setSize(innerWidth,innerHeight);
+    renderer.getDrawingBufferSize(size);post.setSize(size.x,size.y,{samples:q.samples,mipCount:q.mips});
+    if(world){world.light.sun.castShadow=q.shadow>0;if(q.shadow) world.shadows(q.shadow);}
   }
-  function buildComposer(){
-    const buffer=new T.WebGLRenderTarget(innerWidth,innerHeight,{type:T.HalfFloatType,samples:4});
-    composer=new EffectComposer(renderer,buffer);
-    composer.addPass(new RenderPass(scene,camera));
-    bloom=new UnrealBloomPass(new T.Vector2(innerWidth/2,innerHeight/2),.42,.55,.92);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
-  }
-  let locked=false;
   function watchSpeed(dt){
-    if(locked) return;
-    // Judge a second at a time and only ever step down.
-    frames++; slow+=dt;
-    if(slow<1) return;
-    if(frames<38 && quality && !document.hidden){ quality--; resize(); }
+    if(locked||document.hidden) return;
+    if(settle>0){settle-=dt;return;}
+    frames++;slow+=dt;if(slow<1.2) return;
+    if(frames/slow<46&&quality){quality--;settle=1;resize();}
     frames=slow=0;
   }
 
-  function loadField(){
-    for(const k of karts) k.dispose();
-    best=personalBest();
-    field=[sam,pip];
-    if(best) field.push(recorded("Your best","#ffffff",best));
-    if(friend) field.push(recorded(friend.name,"#ff9ad2",friend));
-    else if(board?.leader && board.leader.run!==best?.run) field.push(recorded(board.leader.name,"#ff9ad2",board.leader));
-    target=friend?field.at(-1):best?field[2]:sam;
-    karts=field.map(o=>spiritKart(scene,o));
-  }
-  function showStandings(mark=-1,rank=0){
-    if(board) return hud.standings(board.top,{title:"Fastest runs",mark,
-      note:board.top.length?(rank>10?`You are number ${rank}.`:""):"No runs yet. Yours could be the first plaque here."});
-    // Without the online board, show who is on the road.
-    const rows=field.map(({name,time})=>({name,time})).sort((a,b)=>a.time-b.time);
-    hud.standings(rows,{title:"On the road tonight",mark:rows.findIndex(r=>r.name==="Your best")});
+  // ---- Building the course, behind the loading screen -----------------------
+  const breathe=()=>new Promise(done=>{const t=setTimeout(done,60);requestAnimationFrame(()=>{clearTimeout(t);setTimeout(done,0);});});
+  async function build(){
+    world=createWorld(scene);
+    const n=world.steps.length+4;let i=0;
+    const say=text=>{hud.loading(i++/n,text);return breathe();};
+    for(const step of world.steps){await say(step.name);step.run();}
+    await say("Rolling out the karts");
+    karts=createKarts(scene,crew);tags=createTags(scene,crew.slice(1));spray=createSparks(scene);ribbon=createRibbons(scene);rush=createRush(camera);
+    await say("Painting the islands");
+    await Promise.all([world.ready(),Promise.race([document.fonts?.load("italic 800 40px Kanit").catch(()=>{}),new Promise(r=>setTimeout(r,2500))])]);
+    world.signs.rewrite();tags.dispose();tags=createTags(scene,crew.slice(1));
+    await say("Warming up the engines");
+    frame(ROADS[0],LENGTH-40,f);onRoad(f,0,4,camera.position);camera.lookAt(a.copy(f.p).addScaledVector(f.t,50));camera.updateMatrixWorld();
+    resize();
+    const probe=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType});renderer.setRenderTarget(probe);
+    try{await Promise.race([renderer.compileAsync(scene,camera),new Promise(r=>setTimeout(r,12000))]);}catch{/* they compile on first sight instead */}
+    renderer.setRenderTarget(null);probe.dispose();
+    await say("Lights on");
   }
 
+  // ---- Coming and going -----------------------------------------------------
   async function enter({challenge}={}){
     if(active) return;
-    active=true; const id=++visit;
-    clearKeys(); follow.releaseLook();
-    keys.clear(); touches.clear(); touchBoost=false;
-    ratio=renderer.getPixelRatio();
-    document.body.classList.add("racing");
-    hud.root.hidden=false;
-    friend=challenge||friend;
-    if(!composer) buildComposer();
-    resize();
-    loadField(); menu();
-    audio.unlock(); hud.sound(audio.audible);
+    active=true;const id=++visit;
+    clearKeys();follow.releaseLook();keys.clear();touches.clear();touchBoost=touchDrift=false;
+    ratio=renderer.getPixelRatio();document.body.classList.add("racing");hud.root.hidden=false;hud.sound(true);
+    friend=challenge||friend;phase="load";hud.phase("load");
+    audio.enter();audio.unlock();hud.sound(audio.audible);
+    try{ if(!building) building=build(); await building; }
+    catch(error){ building=null;console.error(error);if(id===visit) {hud.loading(0,"The course didn't load. Leave and drive back in to try again.");} return; }
+    if(id!==visit||!active) return;
+    resize();menu();render(.016);await breathe();hud.loaded();settle=1.5;
     const latest=await fetchBoard();
-    if(id!==visit || !active) return;
-    board=latest;
-    // The leader can only join before the lights go out.
-    if(phase==="menu") loadField();
-    showStandings();
+    if(id!==visit||!active) return;
+    board=latest;if(phase==="menu") standings();
+  }
+  function reset(){
+    me=racer();pack=createPack();auto=null;inputs=[];carry=0;area=-1;crumbling=0;hold=0;hurt=0;result=null;posted=false;place=8;gapNote="";
+    pack.pack.forEach((k,i)=>keep(k.r,old[i+1]));keep(me,old[0]);ribbon.clear();
   }
   function menu(){
-    phase="menu"; paused=false; hud.paused(false);
-    shot=-1; ticks=60; tail.clear();
-    hud.phase("menu");
-    hud.menu({touch:matchMedia("(pointer: coarse)").matches,friend,best});
-    showStandings();
+    reset();phase="menu";paused=false;hud.paused(false);best=personalBest();
+    // The demo race starts already rolling.
+    for(let i=0;i<COUNTDOWN+40;i++) pack.step(pack.pack[2].r);
+    rig.begin();air.uStorm.value=.03;
+    hud.clear();hud.phase("menu");hud.menu({touch:coarse.matches,friend,best});standings();
   }
   function start(){
-    if(!active) return;
-    audio.unlock(); hud.sound(audio.audible);
-    loadField();
-    now=racer(); before={...now}; inputs=[]; ticks=0; carry=0; count=3.4; result=null; posted=false; shake=0;
-    keys.clear(); touchBoost=false; tail.clear(); hud.clear();
-    setPaused(false);
-    phase="count"; hud.phase("count");
+    if(!active||!karts) return;
+    audio.unlock();hud.sound(audio.audible);reset();best=personalBest();
+    keys.clear();touchBoost=touchDrift=false;manual=false;hud.clear();setPaused(false);
+    // One ghost at most: a friend's challenge first, then your own best, then the board's leader.
+    const who=friend?{name:friend.name,run:friend.run}:best?{name:"Your best",run:best.run}:board?.leader?{name:board.leader.name,run:board.leader.run}:null;
+    ghost=null;spirit?.dispose();spirit=null;
+    if(who){
+      const list=decode(who.run),r=racer(),marks=[];
+      for(const input of list){advance(r,input);for(const e of r.events) if(e==="gate"||e==="lap") marks.push(r.tick);if(r.done) break;}
+      ghost={name:who.name,inputs:list,marks,time:r.time,r:racer(),passed:0};keep(ghost.r,ghostOld);
+      spirit=createKarts(scene,[{...HERO,color:GHOST,trim:GHOST}],{ghost:GHOST});
+    }
+    air.uStorm.value=.03;phase="race";hud.phase("race");rig.begin();
+    world.lamps.forEach(l=>l.material.color.set("#200808"));
     document.activeElement?.blur();
   }
-  function setPaused(value){
-    paused=value; hud.paused(value);
-    if(value){ audio.quiet(); keys.clear(); touchBoost=false; }
-    else document.activeElement?.blur();
-  }
+  function setPaused(v){paused=v;hud.paused(v);audio.pause(v);if(v){keys.clear();touchBoost=touchDrift=false;}else document.activeElement?.blur();}
   function leave(){
     if(!active) return;
-    active=false; paused=false; visit++;
-    audio.quiet(); keys.clear(); clearKeys();
-    hud.root.hidden=true; hud.clear();
-    document.body.classList.remove("racing");
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(innerWidth,innerHeight);
-    if(friend){ friend=null; history.replaceState(null,"",location.pathname+location.search); }
+    active=false;paused=false;visit++;audio.leave();keys.clear();clearKeys();hud.root.hidden=true;hud.clear();
+    document.body.classList.remove("racing");renderer.setRenderTarget(null);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);
+    if(friend){friend=null;history.replaceState(null,"",location.pathname+location.search);}
     onLeave();
   }
+
+  // ---- The end of a race ----------------------------------------------------
+  const copy=r=>({...r,got:r.got.slice(),crumble:r.crumble.slice(),bolt:{...r.bolt},splits:[...r.splits],events:[]});
+  const coast=r=>{r.done=false;r.lap=LAPS;r.gate=0;r.crossed=1;}; // keep everyone rolling behind the results
   function finish(){
-    const run=encode(inputs), previous=best;
-    result={run,time:now.time,splits:[...now.splits]};
-    phase="finish"; finished=t;
-    const record=!previous || now.time<previous.time;
-    if(record) saveBest(run);
-    const beaten=field.filter(o=>o!==field[2]||!best).filter(o=>o.time<now.time).length;
-    const gap=Math.abs(now.time-target.time)/1000;
-    const who=target.name==="Your best"?"your best":target.name;
-    const verdict=now.time<target.time?`${gap.toFixed(2)} seconds faster than ${who}.`:`${gap.toFixed(2)} seconds behind ${who}.`;
-    hud.result({title:!beaten?"First through the gates":record&&previous?"A new best":"Run complete",time:now.time,verdict,name:savedName(),canPost:!!board});
-    if(record) best={...result};
-    hud.phase("finish");
-    tail.clear();
-    showStandings();
-    audio.quiet(); audio.cue("finish");
-    if(!reduced.matches) burst();
+    const run=encode(inputs),previous=best,time=me.time;
+    // Everyone still out there drives the rest of their race now, so the order is real.
+    const rows=pack.pack.map(k=>{
+      let t=k.time;
+      if(!t){const r=copy(k.r),think=pilot(RIVALS.findIndex(q=>q.name===k.name));for(let i=0;i<60*200&&!r.done;i++) advance(r,think(r));t=r.done?r.time:Infinity;}
+      return {name:k.name,color:k.color,time:t};
+    });
+    rows.push({name:savedName()||"You",color:HERO.color,time,mine:true});rows.sort((x,y)=>x.time-y.time);
+    const spot=rows.findIndex(r=>r.mine)+1,record=!previous||time<previous.time;
+    result={run,time,place:spot};
+    if(record){saveBest(run);best={run,time};}
+    const lead=rows[0].time;
+    hud.order(rows.map((r,i)=>({...r,place:i+1,value:i?(r.time===Infinity?"":"+"+((r.time-lead)/1000).toFixed(2)):clock(r.time)})));
+    const rival=rows[spot===1?1:spot-2],gap=(Math.abs(rival.time-time)/1000).toFixed(2);
+    let verdict=spot===1?`${gap} seconds clear of ${rival.name}.`:`${gap} seconds behind ${rival.name}.`;
+    if(friend) verdict+=time<friend.time?` You beat ${friend.name}'s ${clock(friend.time)}.`:` ${friend.name}'s ${clock(friend.time)} still stands.`;
+    else if(record&&previous) verdict+=" That's a new best.";
+    hud.clear();hud.result({place:spot,time,verdict,name:savedName(),canPost:!!board});hud.phase("finish");standings();
+    phase="finish";auto={r:me,think:pilot(2)};coast(me);rig.begin();audio.quiet();audio.cue("finish");cheer=1;
+    if(!reduced.matches) for(let i=0;i<9;i++) setTimeout(()=>{if(!active||phase!=="finish") return;frame(ROADS[0],(30+Math.random()*60),f);onRoad(f,(Math.random()-.5)*60,24+Math.random()*22,a);const c=[GLOW.gold,GLOW.cyan,GLOW.rose,GLOW.violet][i%4];spray.burst(a,c,46,26,{size:.5,life:1.5,fall:9,glow:3});spray.burst(a,"#ffffff",12,12,{size:1.1,life:.8,as:"star",glow:2});},200+i*330);
   }
-  function burst(){
-    frame(now.s+34,f);
-    for(let i=0;i<5;i++) setTimeout(()=>{
-      if(!active||phase!=="finish") return;
-      frame(now.s+45,f);
-      at.copy(f.pos).addScaledVector(f.right,(Math.random()-.5)*46).addScaledVector(f.up,14+Math.random()*16);
-      spray.emit(at,["#ff5a3c","#ffd27a","#7fe9ff"][i%3],64,17,{gravity:7,time:1.5});
-    },i*330);
+  function standings(mark=-1,rank=0){
+    if(board) return hud.standings(board.top,{title:"Fastest races",mark,note:board.top.length?(rank>8?`You are number ${rank}.`:""):"Nobody has posted a time yet."});
+    hud.standings(best?[{name:"Your best",time:best.time}]:[],{title:"On this device",note:best?"":"Finish a race to set a time."});
   }
   async function submit(name){
-    if(!result || posted) return;
-    saveName(name);
-    hud.busy();
-    const id=visit, sent=result.run, answer=await submitRun(name,sent);
-    if(id!==visit || result?.run!==sent) return;
-    if(answer.saved){
-      posted=true;
-      board={...board,top:answer.top};
-      hud.note(answer.rank===1?"Your plaque is at the top.":`Your plaque is up. You are number ${answer.rank}.`,true);
-      showStandings(answer.top.findIndex(r=>r.time===answer.time),answer.rank);
-    }else hud.note(answer.status===409?"This run is already on the board.":
-      answer.status===400?"That name has no letters or numbers in it. Try another.":
-      "The board didn't answer. Your run is safe, so try again.");
+    if(!result||posted) return;
+    saveName(name);hud.busy();const id=visit,sent=result.run,answer=await submitRun(name,sent);
+    if(id!==visit||result?.run!==sent) return;
+    if(answer.saved){posted=true;board={...board,top:answer.top};hud.note(`Posted. You are ${ordinal(answer.rank)} on the board.`,true);standings(answer.top.findIndex(r=>r.time===answer.time),answer.rank);}
+    else hud.note(answer.status===409?"This run is already on the board.":answer.status===400?"That name has no letters or numbers in it. Try another.":"The board didn't answer. Your run is safe, so try again.");
   }
   async function share(){
     if(!result) return;
     const url=location.origin+location.pathname+"?race"+challengeHash(savedName(),result.run);
-    try{ await navigator.clipboard.writeText(url); hud.note(`Copied. Whoever opens it races your ${clock(result.time)}.`); }
-    catch{ prompt("Copy this challenge link",url); }
+    try{await navigator.clipboard.writeText(url);hud.note(`Link copied. Whoever opens it races your ${clock(result.time)}.`);}
+    catch{hud.note("This browser blocked copying the link.");}
   }
 
+  // ---- Controls -------------------------------------------------------------
+  let robot=null;
   const held=(...codes)=>codes.some(c=>keys.has(c));
   function readInput(){
-    let steer=Number(held("KeyD","ArrowRight"))-Number(held("KeyA","ArrowLeft"));
-    for(const side of touches.values()) steer+=side;
-    return packInput(Math.max(-1,Math.min(1,steer)),held("KeyS","ArrowDown"),touchBoost||held("Space","ShiftLeft","ShiftRight"));
+    if(robot) return robot();
+    let steer=Number(held("KeyD","ArrowRight"))-Number(held("KeyA","ArrowLeft"));for(const s of touches.values()) steer+=s;
+    const brake=held("KeyS","ArrowDown");
+    // Until someone finds the accelerator, the kart drives itself forward.
+    const gas=held("KeyW","ArrowUp")||(!manual&&!brake&&me.tick>-22);
+    return packInput(Math.max(-1,Math.min(1,steer)),{gas,brake,hop:held("Space")||touchDrift,boost:held("ShiftLeft","ShiftRight","KeyE")||touchBoost});
   }
   window.addEventListener("keydown",e=>{
     if(!active) return;
     e.stopImmediatePropagation();
     if(e.ctrlKey||e.metaKey||e.altKey) return;
-    if(e.target.matches?.("input")){ if(e.code==="Escape") e.target.blur(); return; }
-    if(e.code==="Escape"){
-      e.preventDefault();
-      if(!e.repeat) phase==="race"||phase==="count"?setPaused(!paused):leave();
-      return;
-    }
-    if(e.code==="KeyR" && !e.repeat && phase!=="menu") return start();
-    if(phase==="menu"||phase==="finish"||paused) return;
-    if(/^(Key[ASD]|Arrow(Left|Right|Down|Up)|Space|Shift(Left|Right))$/.test(e.code)){ e.preventDefault(); keys.add(e.code); }
+    if(e.target.matches?.("input")){if(e.code==="Escape") e.target.blur();return;}
+    if(e.code==="Escape"){e.preventDefault();if(!e.repeat) phase==="race"?setPaused(!paused):leave();return;}
+    if(phase!=="race"||paused) return;
+    if(e.code==="KeyR"&&!e.repeat) return start();
+    if(/^(Key[WASDE]|Arrow(Left|Right|Down|Up)|Space|Shift(Left|Right))$/.test(e.code)){e.preventDefault();keys.add(e.code);if(e.code==="KeyW"||e.code==="ArrowUp") manual=true;}
   },true);
   window.addEventListener("keyup",e=>keys.delete(e.code));
-  const rest=()=>{ keys.clear(); touches.clear(); touchBoost=false; if(active && phase==="race" && !paused) setPaused(true); };
+  const rest=()=>{keys.clear();touches.clear();touchBoost=touchDrift=false;if(active&&phase==="race"&&!paused) setPaused(true);};
   window.addEventListener("blur",rest);
-  document.addEventListener("visibilitychange",()=>{ if(document.hidden) rest(); });
-  window.addEventListener("resize",()=>{ if(active) resize(); });
-  hud.steer.addEventListener("pointerdown",e=>{
-    touches.set(e.pointerId,Number(e.target.dataset.steer)||0);
-    hud.steer.setPointerCapture(e.pointerId);
-  });
-  hud.boost.addEventListener("pointerdown",e=>{ e.preventDefault(); touchBoost=true; hud.boost.setPointerCapture(e.pointerId); });
-  for(const type of ["pointerup","pointercancel","lostpointercapture"]){
-    hud.steer.addEventListener(type,e=>touches.delete(e.pointerId));
-    hud.boost.addEventListener(type,()=>{ touchBoost=false; });
+  document.addEventListener("visibilitychange",()=>{if(document.hidden) rest();});
+  window.addEventListener("resize",()=>{if(active) resize();});
+  const side=e=>{const box=hud.steer.getBoundingClientRect();return e.clientX<box.left+box.width/2?-1:1;};
+  hud.steer.addEventListener("pointerdown",e=>{touches.set(e.pointerId,side(e));hud.steer.setPointerCapture(e.pointerId);});
+  hud.steer.addEventListener("pointermove",e=>{if(touches.has(e.pointerId)) touches.set(e.pointerId,side(e));});
+  for(const type of ["pointerup","pointercancel","lostpointercapture"]) hud.steer.addEventListener(type,e=>touches.delete(e.pointerId));
+  for(const [node,set] of [[hud.boost,v=>touchBoost=v],[hud.drift,v=>touchDrift=v]]){
+    node.addEventListener("pointerdown",e=>{e.preventDefault();set(true);node.setPointerCapture(e.pointerId);});
+    for(const type of ["pointerup","pointercancel","lostpointercapture"]) node.addEventListener(type,()=>set(false));
   }
 
+  // ---- One tick ---------------------------------------------------------------
+  const wheel=(k,s,out)=>out.copy(k.at).addScaledVector(k.right,s*1.0).addScaledVector(k.ahead,-1.0).addScaledVector(k.up,.12);
+  function react(r,k,mine){
+    const lively=mine||k.at.distanceToSquared(camera.position)<4900;if(!lively) return;
+    const run=b.copy(k.ahead).multiplyScalar(r.v*.55).clone(),n=mine?1:.4,cue=id=>mine&&audio.cue(id);
+    for(const e of r.events){
+      if(e==="hop") cue("hop");
+      else if(e==="jump"){cue("jump");spray.burst(k.at,GLOW.cyan,20*n,9,{drift:run,size:.22,glow:3});}
+      else if(e==="land"){cue("land");if(mine) rig.kick(.7);spray.ring(k.at,k.up,"#ffe9c9",9,.45,.9);for(let i=0;i<8*n;i++) spray.one(k.at,a.randomDirection().multiplyScalar(6).setY(1.5).add(run),"#cbbfd6",{as:"puff",size:2.4,life:.8});}
+      else if(e==="trick") {cue("trick");spray.burst(k.at,"#ffffff",8*n,5,{as:"star",size:.7,life:.6,glow:1.6,drift:run});}
+      else if(e==="flair"){cue("flair");spray.ring(k.at,k.up,GLOW.gold,8,.4,2);spray.burst(k.at,GLOW.gold,24*n,10,{drift:run,size:.24,glow:3});}
+      else if(e.startsWith("turbo")||e==="start"){const c=e==="start"?GLOW.gold:TIER[+e.slice(5)];cue(e);if(mine) rig.kick(.3);spray.burst(k.at,c,30*n,11,{drift:run,size:.26,glow:3.2});spray.ring(k.at,k.up,c,6,.35,2);if(e==="start"&&mine) hud.call("Rocket start",1,"good");}
+      else if(e==="pad"){cue("pad");if(mine) rig.kick(.35);spray.burst(k.at,GLOW.cyan,20*n,8,{drift:run,size:.24,glow:3});}
+      else if(e==="burn"){cue("burn");if(mine) rig.kick(.4);spray.ring(k.at,a.copy(k.ahead),GLOW.cyan,7,.4,2.4);}
+      else if(e==="crystal"){cue("crystal");spray.burst(a.copy(k.at).addScaledVector(k.up,1),"#b58bff",7*n,6,{drift:run,size:.2,glow:3});if(mine) spray.one(a,run,"#e8d8ff",{as:"star",size:1.7,life:.35,glow:1.5});}
+      else if(e==="bump"){cue("bump");if(mine) rig.kick(.8);spray.burst(a.copy(k.at).addScaledVector(k.right,Math.sign(r.x||1)*1.2),"#ffb566",16*n,10,{size:.2,fall:16,glow:3,drift:run});}
+      else if(e==="smash"){cue("smash");if(mine){rig.kick(1.2);hud.call("Hidden passage",1.4,"good");}for(let i=0;i<16;i++) spray.one(k.at,a.randomDirection().multiplyScalar(12).add(run),"#c9b8a8",{as:"puff",size:4,life:1.2});}
+      else if(e==="crush"){cue("crush");if(mine){rig.kick(1.6);hurt=1;}spray.ring(k.at,k.up,"#ffd9a0",11,.5,1.4);}
+      else if(e==="zap"){cue("zap");if(mine){rig.kick(1.4);hurt=1;hud.call("Struck",1,"bad");}spray.burst(k.at,"#cfe4ff",40*n,14,{size:.3,glow:4});}
+      else if(e==="fall"){cue("fall");for(let i=0;i<6;i++) spray.one(k.at,a.randomDirection().multiplyScalar(4),"#e8dcf4",{as:"puff",size:3,life:1});}
+      else if(e==="rescue"){cue("rescue");spray.burst(k.at,GLOW.cyan,26,7,{size:.24,glow:3});if(mine) rig.begin();}
+      else if(e==="strike"){frame(ROADS[r.bolt.road],r.bolt.s,f);onRoad(f,r.bolt.x,.2,a);if(mine){world.sky.strike(a);audio.thunder(a.distanceTo(k.at)*2,1.1);rig.kick(.9);spray.ring(a,f.u,"#d9ccff",13,.5,2.4);spray.burst(a,"#cfd8ff",40,15,{size:.3,fall:14,glow:4});}}
+    }
+    // Sparks grow with the drift, and say how big the boost will be.
+    const tier=tierOf(r);
+    if(r.drift&&r.h<=0&&(mine||r.tick%3===0)){
+      wheel(k,-r.drift,a);const c=tier?TIER[tier]:"#ffe6c4";
+      for(let i=0;i<(tier?2:1);i++) spray.one(a,b.randomDirection().multiplyScalar(3.4).addScaledVector(k.ahead,r.v*.45).addScaledVector(k.right,-r.drift*4).setY(2+Math.random()*4),c,{size:tier?.16+tier*.05:.10,life:.35,fall:15,glow:tier?3.6:1.6});
+      if(r.tick%4===0) spray.one(a,b.copy(k.ahead).multiplyScalar(r.v*.25).setY(1),"#d8cde4",{as:"puff",size:1.3+tier*.3,life:.6});
+    }
+    if(mine&&r.scrape>0&&r.v>8){a.copy(k.at).addScaledVector(k.right,Math.sign(r.x)*1.2).addScaledVector(k.up,.5);spray.burst(a,"#ffab52",2,6,{size:.15,fall:16,glow:3,drift:run});}
+    if(air.uRain.value>.25&&r.h<=0&&r.v>16&&r.tick%(mine?2:5)===0){wheel(k,r.tick%4<2?-1:1,a);spray.one(a,b.copy(k.ahead).multiplyScalar(r.v*.42).setY(2.4),"#b9c4e6",{as:"puff",size:1.5,life:.42});}
+  }
   function step(){
-    before={...now};
-    const input=readInput();
-    inputs.push(input);
-    const {boosting,surge,scrape,h,gate,charge}=now;
-    advance(now,input);
-    ticks++;
-    if(now.boosting && !boosting){ audio.cue("boost"); shake=Math.max(shake,.35); }
-    if(now.surge>surge){ audio.cue("pad"); shake=Math.max(shake,.4); }
-    if(now.charge>=.985 && charge<.985) audio.cue("ready");
-    if(now.scrape>scrape){
-      if(!scrape){ audio.cue("scrape"); shake=Math.max(shake,.7); }
-      frame(now.s,f);
-      at.copy(f.pos).addScaledVector(f.right,Math.sign(now.x)*7.9).addScaledVector(f.up,.8);
-      spray.emit(at,"#ff9a4a",5,9,{drift:f.tangent.clone().multiplyScalar(now.v*.6)});
+    keep(me,old[0]);pack.pack.forEach((k,i)=>keep(k.r,old[i+1]));
+    if(phase==="menu"){pack.step(pack.pack[2].r);for(const k of pack.pack) if(k.r.done) {coast(k.r);k.r.lap=1+(k.demo=((k.demo||0)+1)%3);}return;}
+    const tierBefore=tierOf(me),crumbled=[...me.crumble];
+    if(auto){advance(me,auto.think(me));if(me.done) coast(me);}
+    else{const input=readInput();inputs.push(input);advance(me,input);}
+    pack.step(me);
+    for(const k of pack.pack) if(k.r.done){k.time=k.r.time;coast(k.r);}
+    if(ghost&&!ghost.over){keep(ghost.r,ghostOld);const input=ghost.inputs[ghost.at=(ghost.at??-1)+1];if(input===undefined||ghost.r.done) ghost.over=true;else advance(ghost.r,input);}
+    react(me,karts.state[0],true);pack.pack.forEach((k,i)=>react(k.r,karts.state[i+1],false));
+    if(auto) return;
+    if(tierOf(me)>tierBefore&&me.drift) audio.cue("tier");
+    // Three, two, one.
+    if(me.tick<=0){
+      const n=Math.ceil(-me.tick/60),was=Math.ceil(-(me.tick-1)/60);
+      if(n!==was&&n>0&&n<=2||me.tick===-COUNTDOWN+1){const say=me.tick===-COUNTDOWN+1?3:n;hud.call(String(say),.8);audio.cue("count");}
+      const lit=Math.min(4,Math.floor((me.tick+COUNTDOWN)/(COUNTDOWN/4.4)));world.lamps.forEach((l,i)=>l.material.color.setRGB(i<=lit?5:.13,i<=lit?.35:.03,i<=lit?.2:.03));
+      if(me.tick===0){hud.call("Go",.9,"big");audio.cue("go");world.lamps.forEach(l=>l.material.color.setRGB(.4,5,1.4));cheer=1;}
     }
-    if(now.on && ticks%5===0){
-      frame(now.s,f);
-      at.copy(f.pos).addScaledVector(f.right,now.x).addScaledVector(f.up,.5);
-      spray.emit(at,"#ffcf7a",1,3,{gravity:-7,drift:f.tangent.clone().multiplyScalar(now.v*.72),time:.7});
+    for(const e of me.events){
+      if(e==="lap"&&!me.done){cheer=1;const last=me.lap===LAPS;audio.cue(last?"final":"lap");hud.call(last?"Final lap":`Lap ${me.lap}`,1.8,"big");}
+      if((e==="gate"||e==="lap")&&ghost){const t=ghost.marks[ghost.passed++];if(t!==undefined&&e==="gate"&&ghost.passed%4===2){const d=(me.tick-t)/60;hud.call(`${d<=0?"−":"+"}${Math.abs(d).toFixed(2)} ${ghost.name}`,1.3,d<=0?"good":"bad");}}
+      if(e==="crumble") audio.cue("crumble");
     }
-    if(h===0 && now.h>0) audio.cue("jump");
-    if(h>0 && now.h===0){ audio.cue("land"); shake=Math.max(shake,.8); }
-    if(now.gate>gate && !now.done){
-      const delta=now.splits[gate]-target.splits[gate];
-      audio.cue("gate");
-      hud.call(`${delta<=0?"−":"+"}${(Math.abs(delta)/1000).toFixed(2)}`,1.3,"split");
-    }
-    // Nobody is on the road this long by accident.
-    if(!now.done && inputs.length>=179*60) return menu();
-    if(now.done) finish();
+    if(me.done) return finish();
+    const here=sectionAt(progress(me));
+    if(me.tick>0&&me.crossed&&here!==area){area=here;if(!(here===0&&progress(me)>LENGTH/2)) hud.section(here);}
+    warn(crumbled);
+    if(inputs.length>=60*60*11.9) menu(); // nobody is out this long by accident
+  }
+  // Every hazard is announced before it can hurt.
+  let told="";
+  function warn(){
+    let kind="",text="",dir=0;const now=progress(me),wind=gustComing(me.tick,me.lap),blow=gust(me.tick,me.lap),strike=me.tick>0&&me.bolt.hit>me.tick;
+    if(me.lap===LAPS&&me.crossed&&!me.road) for(let i=0;i<COLLAPSE.length;i++){const c=COLLAPSE[i],d=c.from-now;if(d<230&&now<c.to){const mid=(Math.max(c.x0,-14)+Math.min(c.x1,14))/2;kind="fall";dir=mid<0?1:-1;text=mid<0?"Road collapsing, keep right":"Road collapsing, keep left";}}
+    if(!kind&&strike){kind="strike";const d=me.x-me.bolt.x;text=d>=0?"Lightning, go right":"Lightning, go left";dir=d>=0?1:-1;}
+    if(!kind&&me.lap>1&&!me.road&&FISTS.some(q=>q.s-now<110&&q.s-now>4)){kind="strike";text="Watch the stone rams";}
+    if(!kind&&me.wind!==0&&Math.abs(blow)>1){kind="wind";dir=blow;text="Crosswind";}
+    else if(!kind&&wind&&me.windy!==0&&inWind(now)){kind="wind";dir=wind;text=wind>0?"Wind building from the left":"Wind building from the right";}
+    if(!kind&&me.lap>1&&!me.road){const rider=ROADS[RIDER],d=rider.from-now;if(d>0&&d<210){kind="wind";dir=rider.side??rider.out;text="Storm Rider is open";}}
+    if(kind&&kind+text!==told) audio.cue("warn");told=kind+text;hud.alert(kind,text,dir);
+  }
+  const inWind=s=>WINDS.some(([p,q])=>s>p-160&&s<q);
+  function flow(){ // who is where
+    const mine=distance(me);let ahead=null,behind=null,n=1;
+    for(const k of pack.pack){const d=distance(k.r)-mine;if(k.time||d>0){n++;if(!k.time&&(!ahead||d<ahead.d)) ahead={d,k};}else if(!behind||d>behind.d) behind={d,k};}
+    place=n;const near=n===1?behind:ahead;
+    if((gapTime-=1)<0){gapTime=20;gapNote=near&&me.tick>120?`${n===1?"+":"−"}${(Math.abs(near.d)/Math.max(14,me.v)).toFixed(1)} s ${near.k.name}`:"";}
   }
 
-  function chase(pose,dt,distance=9.4,height=3.7){
-    const pace=T.MathUtils.clamp((pose.v-30)/42,0,1), calm=reduced.matches;
-    frame(pose.s-distance+(calm?0:pace*1.1),f);
-    frame(pose.s+13,look);
-    eye.copy(f.pos).addScaledVector(f.right,pose.x*.76).addScaledVector(f.up,height+pose.h*.72);
-    aim.copy(look.pos).addScaledVector(look.right,pose.x*.62).addScaledVector(look.up,1.7+pose.h*.55);
-    // Where the road curls up steeply, look at the kart rather than the wall ahead.
-    const curl=T.MathUtils.clamp((1-f.tangent.dot(look.tangent))*2.6,0,.72);
-    if(curl>.02){
-      frame(pose.s,look);
-      at.copy(look.pos).addScaledVector(look.right,pose.x*.8).addScaledVector(look.up,2.4+pose.h);
-      aim.lerp(at,curl);
+  // ---- One frame --------------------------------------------------------------
+  function render(dt,draw=true){
+    if(!world||!karts) return;
+    dt=Math.min(dt,.1);const live=paused?0:dt;
+    if(!paused&&phase!=="load"){
+      carry=Math.min(carry+dt,.13);
+      while(carry>=TICK){step();carry-=TICK;}
     }
-    upward.lerp(f.up,1-Math.exp(-14*dt)).normalize();
-    camera.position.copy(eye);
-    if(shake>.01 && !calm){
-      camera.position.addScaledVector(f.right,(Math.random()-.5)*shake*.5).addScaledVector(f.up,(Math.random()-.5)*shake*.4);
-    }
-    shake*=Math.exp(-6*dt);
-    camera.up.copy(upward);
-    camera.lookAt(aim);
-    if(!calm) camera.rotateZ(-pose.steer*.035);
-    const narrow=camera.aspect<1?12:0;
-    zoom(64+narrow+(calm?4:pace*13)+(pose.boosting&&!calm?7:0),dt*5);
-  }
-  function zoom(fov,k){
-    camera.fov=lerp(camera.fov,fov,Math.min(1,k));
-    camera.updateProjectionMatrix();
-  }
-  // Trackside cameras for the start screen, following Sam around the course.
-  const SHOTS=[[40,11,3.2],[250,-13,9],[560,14,6],[860,-7,2.2],[1190,-26,-4],[1420,34,10],[1690,12,8],[1940,-7,3],[2380,-17,3],[2590,13,11],[2850,-14,4]];
-  function trackside(pose,dt){
-    let i=SHOTS.length-1;
-    while(i>0 && pose.s<SHOTS[i][0]-150) i--;
-    const [s,x,y]=SHOTS[i];
-    frame(s,f);
-    eye.copy(f.pos).addScaledVector(f.right,x).addScaledVector(f.up,y);
-    frame(pose.s+5,look);
-    aim.copy(look.pos).addScaledVector(look.up,1.5+pose.h);
-    const cut=i!==shot; shot=i;
-    camera.position.copy(eye);
-    camera.up.set(0,1,0);
-    camera.lookAt(aim);
-    const distance=eye.distanceTo(aim);
-    const fov=T.MathUtils.clamp(2*Math.atan(13/distance)*180/Math.PI,24,66);
-    zoom(fov,cut?1:dt*4);
-  }
-  function podium(pose,dt){
-    // Swing from the chase view round to a slow orbit of the kart.
-    const a=(t-finished)*(reduced.matches?0:.16)+2.6, settle=reduced.matches?1:T.MathUtils.smoothstep(t-finished,0,2.2);
-    frame(pose.s,f);
-    at.copy(f.pos).addScaledVector(f.tangent,-9.4).addScaledVector(f.up,3.7).addScaledVector(f.right,pose.x*.76);
-    eye.copy(f.pos).addScaledVector(f.tangent,Math.cos(a)*13).addScaledVector(f.right,Math.sin(a)*11).addScaledVector(f.up,4.6);
-    aim.copy(f.pos).addScaledVector(f.up,1.5).addScaledVector(f.right,pose.x);
-    camera.position.copy(at).lerp(eye,settle);
-    camera.up.copy(f.up);
-    camera.lookAt(aim);
-    zoom(48,dt*3);
+    const k=carry/TICK;
+    between(old[0],me,k,pose[0]);pack.pack.forEach((q,i)=>between(old[i+1],q.r,k,pose[i+1]));pose[0].hidden=phase==="menu"||phase==="load";
+    karts.update(live,pose);
+    const mine=karts.state[0],lead=phase==="menu"||phase==="load"?pack.pack[2].r:me;
+    if(spirit){between(ghostOld,ghost.r,k,ghostPose);ghostPose.hidden=ghost.over||phase!=="race";spirit.update(live,[ghostPose]);spirit.skin.uniforms.shown.value=T.MathUtils.smoothstep(spirit.state[0].at.distanceTo(mine.at),1.5,8)*(me.tick<30?0:1);}
+    if(phase==="menu"||phase==="load"){rig.show(dt,{state:karts.state.slice(1)},pack.pack.map(q=>q.r));focus.copy(karts.state[3].at);}
+    else if(phase==="finish"){rig.orbit(dt,mine);focus.copy(mine.at);}
+    else if(!paused||hold<2){rig.chase(Math.max(dt,.001),mine,pose[0],{drop:reduced.matches?0:T.MathUtils.smoothstep(-me.tick,40,176),snap:me.tick<-COUNTDOWN+3||me.shield>108});hold++;focus.copy(mine.at).addScaledVector(mine.ahead,26);}
+    if(phase==="menu") focus.copy(camera.position).lerp(karts.state[3].at,.5);
+    camera.updateMatrixWorld();
+    cheer+=((phase==="finish"?.8:.3)-cheer)*Math.min(1,live*.5);hurt*=Math.exp(-live*2.4);
+    const want=phase==="menu"?weather(lead)*.9:weather(me),blow=phase==="race"&&me.wind?gust(me.tick,me.lap):0;
+    const heard=world.update(live,camera,focus,{storm:want,gust:blow,wind:mine.right,racer:phase==="menu"?lead:me,tick:(phase==="menu"?lead:me).tick+k,cheer,reduced:reduced.matches});
+    if(heard!==null&&phase!=="menu"&&!paused) audio.thunder(heard,.7);
+    spray.update();
+    if(phase==="race"&&!paused){const tier=tierOf(me);ribbon.update(live,mine,me.fall?null:me.boost>0?GLOW.cyan:me.drift&&tier?TIER[tier]:null);}else if(phase!=="race") ribbon.clear();
+    rush.update(live,phase==="race"&&!reduced.matches?(me.boost>0?1:T.MathUtils.clamp((me.v-40)/14,0,.35)):0);
+    tags.update(karts.state.slice(1),camera,phase==="race"&&me.tick>0);
+    if(phase==="race"){
+      flow();
+      if(!paused){const crowd=(1-T.MathUtils.smoothstep(Math.min(progress(me),LENGTH-progress(me)),60,330))*.5;audio.drive(me,{rain:air.uRain.value,gust:blow,crowd});}
+      fade+=((me.fall?Math.min(1,me.fall/40):0)-fade)*Math.min(1,dt*7);
+    }else fade*=Math.exp(-dt*6);
+    if(phase==="race"||phase==="finish") hud.update(live,{ms:Math.max(0,(me.tick+k)*TICK*1000),place,lap:me.lap,gap:gapNote,r:me,karts:[...pack.pack.map(q=>({r:q.r,color:q.color})),{r:me,color:HERO.color,me:true}]});
+    const auto_=renderer.autoClear;
+    if(draw) post.render(scene,camera,{speed:phase==="race"&&!reduced.matches?T.MathUtils.clamp((me.v-30)/24,0,1)*(me.boost>0?1:.4):0,hurt,fade});
+    renderer.autoClear=auto_;
+    if(!paused&&phase!=="load") watchSpeed(dt);
   }
 
-  function render(dt){
-    if(!paused) t+=dt;
-    const live=paused?0:dt;
-    let pose=now;
-    if(phase==="menu"){
-      ticks+=live/TICK*.92;
-      if(ticks*TICK*1000>sam.time) ticks=60;
-      pose=sam.pose(ticks);
-      me.root.visible=false;
-    }else if(phase==="count"){
-      me.root.visible=true;
-      const last=Math.ceil(count);
-      count-=live;
-      const n=Math.ceil(count);
-      if(n!==last && n>0 && n<=3){ hud.call(String(n),.8); audio.cue("count"); }
-      if(count<=0){ phase="race"; hud.phase("race"); hud.call("Go",.8); audio.cue("go"); }
-    }
-    if(phase==="race" && !paused){
-      carry=Math.min(carry+dt,.12);
-      while(carry>=TICK && phase==="race"){ step(); carry-=TICK; }
-      pose=phase==="race"?blend(before,now,carry/TICK):now;
-      audio.drive(now,dt);
-    }else if(phase==="finish"){
-      // Coast after the flag.
-      now.v=lerp(now.v,11,1-Math.exp(-.8*live)); now.s+=now.v*live;
-      now.x=lerp(now.x,0,1-Math.exp(-live)); now.vx=0; now.steer=0; now.boosting=false; now.surge=0;
-      ticks+=live/TICK;
-    }
-    const tick=phase==="menu"?ticks:ticks+carry/TICK*(phase==="race"?1:0);
-    const poses=field.map(o=>o.pose(Math.max(0,tick)));
-    karts.forEach((kart,i)=>{
-      const p=poses[i], lineup=[-3.1,3.1,-6,6][i]||0;
-      const offset=lineup*(1-T.MathUtils.smoothstep(p.s,25,150));
-      kart.update(p,offset,phase==="menu"?99:Math.abs(p.s-pose.s)+Math.abs(p.x+offset-pose.x),phase==="race"&&p.s<pose.s-1);
-      kart.root.visible=phase!=="menu"||i<2;
-    });
-    if(phase==="menu") trackside(pose,dt);
-    else{
-      me.update(pose,live,t);
-      if(phase==="finish") podium(pose,dt);
-      else{
-        tail.update(pose);
-        // The countdown swoops down from above the grid.
-        const drop=phase==="count"&&!reduced.matches?T.MathUtils.smoothstep(count,.2,3.2):0;
-        chase(pose,phase==="count"?1:Math.max(dt,.001),9.4+drop*24,3.7+drop*9);
-      }
-    }
-    world.glow.value+=((phase!=="menu"&&pose.on?.4+.6*pose.flow:0)-world.glow.value)*Math.min(1,dt*7);
-    world.kart.value=pose.s%course.length;
-    spray.update(live);
-    rush.update(live,phase==="race"&&!reduced.matches?(pose.boosting?1:pose.surge>0?.8:T.MathUtils.clamp((pose.v-48)/40,0,.4)):0);
-    world.update(t,camera);
-    const place=1+poses.filter(p=>p.s>pose.s+.01).length;
-    hud.update(live,{
-      ms:phase==="race"?(ticks+carry/TICK)*TICK*1000:phase==="finish"?now.time:0,
-      place:phase==="count"?field.length+1:place,field:field.length+1,rival:target.name==="Your best"?"best":target.name,
-      delta:phase==="race"&&now.gate?now.splits.at(-1)-target.splits[now.gate-1]:null,
-      pose,karts:[...field.map((o,i)=>({s:poses[i].s,color:o.color})),{s:pose.s,color:"#ff5b4a",me:true}]
-    });
-    const indoor=shared.uIndoor.value;
-    shared.uIndoor.value=2;
-    if(quality) composer.render(dt); else renderer.render(scene,camera);
-    shared.uIndoor.value=indoor;
-    if(!paused) watchSpeed(dt);
-  }
-
-  // The island gate looks into the real course. The window's own frame maps
-  // onto a spot just past the start line.
-  const inside=new T.Matrix4(), seen=new T.Matrix4(), peek=new T.PerspectiveCamera();
-  frame(30,f);
-  inside.makeBasis(f.right,f.up,f.tangent.clone().negate()).setPosition(f.pos);
+  // The island gate looks into the real course once it has been built.
+  const inside=new T.Matrix4(),seen=new T.Matrix4(),peek=new T.PerspectiveCamera(),up=new T.Vector3(0,1,0);let turn=0;
   function preview(from,gate,buffer,dt){
-    t+=dt;
-    peek.copy(from,false);
-    peek.matrixAutoUpdate=false;
-    seen.copy(gate).invert().multiply(from.matrixWorld);
-    peek.matrix.multiplyMatrices(inside,seen);
-    peek.matrix.decompose(peek.position,peek.quaternion,peek.scale);
-    peek.near=.3;peek.far=5200;
-    peek.updateProjectionMatrix();peek.updateMatrixWorld(true);
-    me.root.visible=false;
-    ticks=(ticks+dt/TICK)%(sam.time/1000*60);
-    karts.forEach((kart,i)=>{const p=field[i].pose(ticks);kart.root.visible=i<2;kart.update(p,0,99);});
-    world.update(t,peek);
-    const indoor=shared.uIndoor.value;
-    shared.uIndoor.value=2;
-    renderer.setRenderTarget(buffer);
-    renderer.render(scene,peek);
-    renderer.setRenderTarget(null);
-    shared.uIndoor.value=indoor;
+    if(!world||!karts||active) return false;
+    if(turn++%2) return true;
+    frame(ROADS[0],LENGTH-52,f);inside.makeBasis(a.copy(f.t).cross(up).normalize(),up,b.copy(f.t).setY(0).normalize().negate()).setPosition(f.p);
+    if(phase!=="gate"){reset();phase="gate";for(let i=0;i<COUNTDOWN;i++) pack.step(pack.pack[2].r);}
+    peek.copy(from,false);peek.matrixAutoUpdate=false;seen.copy(gate).invert().multiply(from.matrixWorld);peek.matrix.multiplyMatrices(inside,seen);peek.matrix.decompose(peek.position,peek.quaternion,peek.scale);
+    peek.near=.3;peek.far=5000;peek.updateProjectionMatrix();peek.updateMatrixWorld(true);
+    pack.pack.forEach((q,i)=>Object.assign(pose[i+1],q.r));pose[0]={...me};karts.update(dt*2,pose);
+    const cast=world.light.sun.castShadow;tags.update([],peek,false);rush.update(0,0);
+    world.update(dt*2,peek,f.p,{storm:.05,racer:me,tick:0});
+    renderer.setRenderTarget(buffer);renderer.render(scene,peek);renderer.setRenderTarget(null);world.light.sun.castShadow=cast;
+    return true;
   }
-  loadField(); tail.clear();
 
   return {
-    get active(){return active;},
-    enter,render,preview,readChallenge,
-    warm(){ renderer.compile(scene,camera); },
-    debug:{set quality(q){quality=q;locked=true;resize();},get state(){return {phase,ticks,paused,quality,...now};},world,renderer,drive(run){const list=typeof run==="string"?replay(run).inputs:run;for(const i of list){before={...now};inputs.push(i);advance(now,i);ticks++;if(now.done){finish();break;}}},sam,camera}
+    get active(){return active;},enter,render,preview,readChallenge,
+    debug:{
+      set quality(q){quality=q;locked=true;resize();},get quality(){return quality;},get state(){return {phase,paused,quality,place,tick:me.tick,lap:me.lap,road:me.road,s:me.s,x:me.x,v:me.v,h:me.h,gate:me.gate,boost:me.boost,tank:me.tank,fall:me.fall,done:me.done};},
+      get world(){return world;},get karts(){return karts;},get pack(){return pack;},get me(){return me;},camera,renderer,scene,
+      // Skip ahead with the autopilot at the wheel.
+      run(ticks,index=2){const think=pilot(index);for(let i=0;i<ticks&&phase==="race";i++){const input=think(me);keep(me,old[0]);inputs.push(input);advance(me,input);pack.step(me);for(const q of pack.pack) if(q.r.done){q.time=q.r.time;coast(q.r);}if(me.done) finish();}air.uStorm.value=weather(me);rig.begin();hold=0;return this.state;},
+      pilot(on,index=2){const think=pilot(index);robot=on?()=>think(me):null;}
+    }
   };
 }

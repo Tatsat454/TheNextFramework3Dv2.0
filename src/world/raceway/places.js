@@ -15,7 +15,7 @@ const xyz=(road,s,x=0,h=0)=>{frame(road,s,f);onRoad(f,x,h,v);return [v.x,v.y,v.z
 // levitation keels with a lit crystal where there is only sky.
 function props(kit,w,road,a,b,{every=17,lands=[],keel=true,tall=70}={}){
   for(let s=a;s<=b;s+=every){
-    frame(road,s,f);const wide=(road.wl[Math.round(s)%road.n]+road.wr[Math.round(s)%road.n])*.36,x=f.p.x,y=f.p.y-2.3,z=f.p.z;
+    frame(road,s,f);const wide=(road.wl[Math.round(s)%road.n]+road.wr[Math.round(s)%road.n])*.36,x=f.p.x,z=f.p.z,y=f.p.y-2.3-Math.abs(f.r.y)*wide*1.1;
     const land=lands.map(id=>w.lands[id]).find(l=>l.inside(x,z,.97));
     if(land){
       const g=land.height(x,z),h=y-g; if(h<2.5||h>tall) continue;
@@ -25,7 +25,7 @@ function props(kit,w,road,a,b,{every=17,lands=[],keel=true,tall=70}={}){
       if(h>9) kit.arch(wide*.72-1.1,2.3,1.5,STONE,0,y-wide*.72-1.4,0,{n:9});
       if(h>9) kit.box("glow",.22,Math.min(7,h*.4),.3,cyan,wide*.72,y-Math.min(7,h*.4)/2-3,1.6);
     }else if(keel){
-      kit.beside(road,s,0,0);kit.m.setPosition(x,y,z);
+      kit.beside(road,s,0,-2.5,{tilt:true});
       kit.box("stone",wide*1.9,2,3.2,STONE,0,-.6,0);kit.tube("stone",wide*.72,wide*.22,7.5,DARK,0,-5,0,6);
       kit.box("hull",wide*1.2,1.1,3.6,WHITE,0,-2.2,0);kit.add("glow",new T.OctahedronGeometry(1.5),cyan,0,-10.6,0,0,0,0,.8,2,.8);
       kit.ring("hull",3.1,.28,GOLD,0,-9.2,0,{rx:Math.PI/2,seg:14,sides:5});
@@ -109,8 +109,8 @@ function skyport(w){
 
 function crowd(w,seats){
   const parts=[],add=(g,y,c)=>{const q=g.toNonIndexed(),n=q.attributes.position.count;q.translate(0,y,0);q.setAttribute("color",new T.Float32BufferAttribute(new Float32Array(n*3).map((_,i)=>c[i%3]),3));parts.push(q);};
-  add(new T.CylinderGeometry(.24,.32,.8,6),.4,[1,1,1]);add(new T.IcosahedronGeometry(.23,1),1.02,[-1,-1,-1]);
-  for(const k of [-1,1]){const g=new T.BoxGeometry(.11,.62,.11);g.translate(0,.3,0);g.rotateZ(-k*.4);g.translate(k*.27,0,0);add(g,.62,[1.01,1,1]);}
+  add(new T.CylinderGeometry(.24,.32,.8,6,1,true),.4,[1,1,1]);add(new T.IcosahedronGeometry(.25,0),1.04,[-1,-1,-1]);
+  for(const k of [-1,1]){const g=new T.CylinderGeometry(.05,.08,.62,3,1,true);g.translate(0,.3,0);g.rotateZ(-k*.4);g.translate(k*.27,0,0);add(g,.62,[1.01,1,1]);}
   const g=new T.BufferGeometry();for(const [k,n] of [["position",3],["normal",3],["color",3]]) g.setAttribute(k,new T.Float32BufferAttribute(parts.flatMap(p=>[...p.attributes[k].array]),n));
   g.setAttribute("seed",new T.InstancedBufferAttribute(new Float32Array(seats.map(s=>s[2])),1));
   w.cheer={value:.4};
@@ -279,9 +279,9 @@ function falls(w){
   for(const [a0,a1] of [[-.22,.42],[.72,1.18],[2.42,3.84],[4.86,5.58]]){const lip=[],out=[],n=Math.round((a1-a0)*18);for(let i=0;i<=n;i++){const a=a0+(a1-a0)*i/n,R=crown.edge(CX+Math.cos(a),CZ+Math.sin(a))*.99,x=CX+Math.cos(a)*R,z=CZ+Math.sin(a)*R;lip.push([x,crown.height(x,z)+.8,z]);out.push([Math.cos(a),Math.sin(a)]);}w.water.sheet(lip,out,264,{leap:2.5,seg:44,seed:a0+4});}
   // Rock pillars out of the clouds carry the helix.
   for(let s=m("falls",96),i=0;s<m("helix-end",-30);s+=27,i++){
-    const [x,y,z]=xyz(main,s,0,-1.6),d=Math.hypot(x-CX,z-CZ),dx=(x-CX)/d,dz=(z-CZ)/d,q=d+main.wl[s]+11,px=CX+dx*q,pz=CZ+dz*q;
+    const [x,y,z]=xyz(main,s,0,-3.6),d=Math.hypot(x-CX,z-CZ),dx=(x-CX)/d,dz=(z-CZ)/d,q=d+main.wl[s]+11,px=CX+dx*q,pz=CZ+dz*q;
     if(w.blocked(px,pz,7.5,-60,y+16)) continue;
-    w.pillar(px,y+r.between(5,17),pz,r.between(5.5,7.5),i+3);kit.m.identity();kit.beam("stone",[px,y-7,pz],[x,y,z],2.4,2.6,STONE);kit.beam("stone",[px,y-1,pz],[x+dx*5,y,z+dz*5],2.4,1.6,DARK);
+    w.pillar(px,y+r.between(5,17),pz,r.between(5.5,7.5),i+3);kit.m.identity();kit.beam("stone",[px,y-7,pz],[x,y,z],2.4,2.6,STONE);
   }
   props(kit,w,B.inner,14,B.inner.n-14,{every:19});
   for(let i=0;i<7;i++){const a=i*.9;w.crystals.cluster(CX+Math.cos(a)*23,30+i*9,CZ+Math.sin(a)*23,3.2,"#56f0e0",4,r);}
@@ -303,17 +303,17 @@ function tunnel(w){
   gateway(kit,w,m("tunnel-lead",16),5,GLOW.violet,"hull");
   const N=20,R=11.6,H=4.6,circle=k=>Array.from({length:N+1},(_,i)=>{const t=-Math.PI*.36+Math.PI*1.72*i/N;return [Math.cos(t)*R*k,H+Math.sin(t)*R*k];});
   const shell=sweep(main,a,b,3,()=>{const c=circle(1),q=[];for(let i=0;i<N;i++) q.push([...c[i],...c[i+1],0,i/N]);return q;});
-  const tube=new T.Mesh(shell,shine({haze:.35,vertexPars:"attribute vec4 way;varying vec4 vWay;",vertexMain:"vWay=way;",pars:"varying vec4 vWay;",surface:`
+  const tube=new T.Mesh(shell,shine({haze:.12,add:false,side:T.DoubleSide,vertexPars:"attribute vec4 way;varying vec4 vWay;",vertexMain:"vWay=way;",pars:"varying vec4 vWay;",surface:`
     float s=vWay.y,round_=atan(vWay.x,1.)*0.+vWay.z*20.,k=vWay.z;
     vec2 q=vec2(k*20.,s*.32);
     float bands=smoothstep(.90,1.,fract(s/22.-uT*1.5)),helix=smoothstep(.80,1.,fract(k*2.+s*.021-uT*.55)),thin=smoothstep(.95,1.,fract(k*6.-s*.034+uT*.3));
     vec2 g=fract(vec2(k*20.,s/4.))-.5;float grid=smoothstep(.455,.5,max(abs(g.x),abs(g.y)));
     float cell=hash1(floor(vec2(k*20.,s/4.))+floor(uT*3.)*.37),panel_=step(.955,cell);
     vec3 v1=vec3(.52,.12,1.5),v2=vec3(.10,.95,1.5),v3=vec3(1.5,.16,.95);
-    float away=smoothstep(4.,16.,length(vW-cameraPosition));
-    c=(mix(v1,v2,helix)*(helix*.9+.02)+v3*thin*.8+v1*grid*.30+v2*bands*1.1+mix(v2,v3,fract(cell*9.))*panel_*.45)*mix(1.,1.5,uStorm)*away;
-    c+=v1*(.035+.12*uFlash);`}));
-  tube.renderOrder=6;scene.add(tube);
+    float away=smoothstep(3.,14.,length(vW-cameraPosition));
+    c=(mix(v1,v2,helix)*(helix*.9+.02)+v3*thin*.8+v1*grid*.30+v2*bands*1.1+mix(v2,v3,fract(cell*9.))*panel_*.45)*mix(.75,1.3,uStorm);
+    float lit_=max(c.r,max(c.g,c.b));c+=vec3(.030,.016,.085)+v1*.12*uFlash;a=clamp(.70+lit_*.5,0.,1.)*mix(.25,1.,away);`}));
+  tube.material.transparent=true;tube.material.depthWrite=false;tube.renderOrder=6;scene.add(tube);
   // Solid ribs give the light something to hold on to.
   const rib=new T.TorusGeometry(R+.5,.62,6,40,Math.PI*1.72).rotateZ(-Math.PI*.36),inner=new T.TorusGeometry(R-.1,.16,5,48,Math.PI*1.72).rotateZ(-Math.PI*.36);
   for(let s=a,i=0;s<=b;s+=15,i++){kit.beside(main,s,0,0,{tilt:true});kit.add("hull",rib,WHITE,0,H,0);kit.add("glow",inner,i%3===0?hot(GLOW.cyan,2.6):i%3===1?hot(GLOW.violet,3):hot(GLOW.rose,2.4),0,H,0);

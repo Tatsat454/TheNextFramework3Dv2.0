@@ -97,11 +97,21 @@ export const TRIPLANAR=`
   vec3 tri(sampler2D t,vec3 p,vec3 n,float k){
     vec3 w=pow(abs(n),vec3(5.));w/=w.x+w.y+w.z;p*=k;
     return texture2D(t,p.zy).rgb*w.x+texture2D(t,p.xz).rgb*w.y+texture2D(t,p.xy).rgb*w.z;
-  }`;
+  }
+  // Tilt a normal by the painted relief. \`deep\` is how many metres a full step of brightness stands out.
+  vec3 emboss(sampler2D t,vec3 p,vec3 n,float k,float deep){
+    vec3 a=abs(n),U=vec3(1.,0.,0.),V=vec3(0.,1.,0.);vec2 q=p.xy;float far=length(p-cameraPosition);
+    if(a.y>a.x&&a.y>a.z){q=p.xz;V=vec3(0.,0.,1.);}else if(a.x>a.z){q=p.zy;U=vec3(0.,0.,1.);}
+    q*=k;float lod=max(.7,log2(far*k*1.1)),e=exp2(lod)/512.;
+    float h=textureLod(t,q,lod).g,hu=textureLod(t,q+vec2(e,0.),lod).g,hv=textureLod(t,q+vec2(0.,e),lod).g;
+    vec3 g=(U*(hu-h)+V*(hv-h))*deep*smoothstep(150.,30.,far)*k/e;
+    return normalize(n-g+n*dot(g,n));
+  }
+  vec3 toView(vec3 n){return normalize((viewMatrix*vec4(n,0.)).xyz);}`;
 export function groundMaterial(){
   return lit({uniforms:{rock:{value:texture("rock.jpg")},grass:{value:texture("grass.jpg")}},
     vertexPars:"attribute float top;varying float vTop;",vertexMain:"vTop=top;",
-    pars:`uniform sampler2D rock,grass;varying float vTop;${TRIPLANAR}`,bump:"1.6",rim:.3,surface:`
+    pars:`uniform sampler2D rock,grass;varying float vTop;${TRIPLANAR}`,rim:.3,surface:`
       vec3 n=normalize(vN);float big=noise2(vW.xz*.021)*.6+noise2(vW.xz*.07+3.)*.4;
       vec3 r=tri(rock,vW,n,.062),r2=tri(rock,vW+17.,n,.017);
       float strata=.82+.3*noise2(vec2(vW.y*.34+big*2.,big*3.));
@@ -111,7 +121,7 @@ export function groundMaterial(){
       float flat_=smoothstep(.60,.80,n.y+(big-.5)*.24)*smoothstep(.4,.9,vTop);
       vec3 moss=mix(r,g*.8,.5*smoothstep(.25,.6,n.y)*vTop);
       diffuseColor.rgb=mix(moss,g,flat_);
-      height=dot(diffuseColor.rgb,vec3(.33))*mix(1.3,.5,flat_);
+      if(flat_<.95) normal=toView(emboss(rock,vW,n,.062,.75*(1.-flat_)));
       diffuseColor.rgb*=mix(1.,.62,uStorm*flat_*.5);`});
 }
 
@@ -187,7 +197,7 @@ export function leafMaterial(){
   return m;
 }
 function boulder(seed){
-  const g=new T.IcosahedronGeometry(1,2),p=g.attributes.position,v=new T.Vector3();
+  const g=new T.IcosahedronGeometry(1,1),p=g.attributes.position,v=new T.Vector3();
   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);const k=1+.34*noise3(v.x*1.4+seed,v.y*1.4,v.z*1.4)+.12*noise3(v.x*4,v.y*4+seed,v.z*4);p.setXYZ(i,v.x*k,Math.max(-.6,v.y*k*.82),v.z*k);}
   g.computeVertexNormals();return g;
 }
@@ -256,7 +266,7 @@ export function createLand(scene){
   steps.push(()=>{
     const r=dice(77), shapes=[0,1,2].map(i=>{
       const def={id:"far"+i,x:0,z:0,rx:[62,88,46][i],rz:[54,60,50][i],y:0,deep:[84,96,92][i],hills:7,seed:101+i*13,ground:[],peak:[[8,4,24,34],[-26,6,30,22],[0,0,18,40]][i]};
-      const land=shape(def);return {land,geometry:islandGeometry(land,{rings:16,under:10})};
+      const land=shape(def);return {land,geometry:islandGeometry(land,{rings:12,under:8})};
     });
     const spots=[];
     for(let i=0;i<30;i++){

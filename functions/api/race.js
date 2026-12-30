@@ -1,5 +1,5 @@
-import { COURSE } from "../../src/world/raceway/course.js";
-import { replay, cleanName } from "../../src/world/raceway/sim.js";
+import { COURSE } from "../../src/world/raceway/track.js";
+import { replay, cleanName, MAX_RUN } from "../../src/world/raceway/sim.js";
 
 // Cloudflare Pages Function. Bind a D1 database as RACE_DB to switch the board on.
 // The browser never sends a time: the run is driven again here and the clock is ours.
@@ -40,7 +40,7 @@ export async function onRequestPost({request,env}){
   let data;
   try{
     const body=await request.text();
-    if(body.length>17000) return fail(413);
+    if(body.length>MAX_RUN+1000) return fail(413);
     data=JSON.parse(body);
   }catch{
     return fail(400);
