@@ -4,7 +4,7 @@
 // The road is a ribbon: a centre line sampled every metre, with its own frame
 // (forward, right, up) so it can bank, corkscrew and pass over itself.
 // x is east, z is south, y is up. The start line faces west.
-export const COURSE="stormbreak-2";
+export const COURSE="stormbreak-3";
 export const LAPS=3;
 
 const RAD=Math.PI/180;
@@ -322,3 +322,24 @@ export const WINDS=[[at("h2",10),at("leap-fork",-10)],[at("h3",10),at("t4")],[at
 export const STRIKES=[[at("skyport-end"),at("t3")],[at("spiral-end"),at("break",-20)],[at("break-end",8),at("bridge-end",-10)],[at("falls",20),at("rider-fork")],[at("landing",20),LENGTH-20]];
 export const inside=(zones,s)=>zones.some(([a,b])=>s>=a && s<b);
 export const PASSAGE_WALL=Math.round(B.passage.marks.wall)-6;
+
+// The stretches of a road that are really there, as [from, to, what is left of its width]. Jumps are missing
+// altogether; along the chasm and wherever a lane will fall away, only the side that holds is part of the road.
+export function laid(k){
+  const road=ROADS[k];
+  let runs=[[0,road.closed?road.n:road.n-1,null]];
+  const cut=(a,b,keep)=>{
+    runs=runs.flatMap(run=>{
+      const [p,q,had]=run;
+      return b<=p||a>=q ? [run] : [[p,a,had],...(keep?[[Math.max(p,a),Math.min(q,b),keep]]:[]),[b,q,had]].filter(([x,y])=>y-x>.5);
+    });
+  };
+  for(const [a,b] of road.gaps) cut(a,b);
+  if(!k){
+    cut(CHASM.from,CHASM.to,{r:CHASM.ledge});
+    for(const c of COLLAPSE) cut(c.from,c.to,c.x0<-50?{l:c.x1,bare:-1}:{r:c.x0,bare:1});
+    // The main road steps from wide to narrow at each fork and back at each merge, so it breaks there too.
+    for(const o of branches) for(const at of [o.from,o.to]) runs=runs.flatMap(run=>{const [p,q,keep]=run;return at<=p||at>=q?[run]:[[p,at,keep],[at,q,keep]];});
+  }
+  return runs;
+}

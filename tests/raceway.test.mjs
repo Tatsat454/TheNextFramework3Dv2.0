@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cover, ROADS, LENGTH, LAPS, main, branches, GATES, SECTIONS, COLLAPSE, CHASM, FISTS, PADS, CRYSTALS, sectionAt } from "../src/world/raceway/track.js";
-import { racer, advance, packInput, encode, decode, replay, clock, cleanName, challengeHash, readChallenge, distance, fist, gust, gustComing, collapsed, forkOpen, MAX_TICKS, MAX_RUN, COLLAPSE_WARNING, RIDER, KART, edge } from "../src/world/raceway/sim.js";
+import { cover, ROADS, LENGTH, LAPS, main, branches, GATES, SECTIONS, COLLAPSE, CHASM, FISTS, PADS, CRYSTALS, sectionAt, laid } from "../src/world/raceway/track.js";
+import { racer, advance, packInput, encode, decode, replay, clock, cleanName, challengeHash, readChallenge, distance, fist, gust, gustComing, collapsed, forkOpen, MAX_TICKS, MAX_RUN, COLLAPSE_WARNING, RIDER, KART, edge, ground, sin, cos } from "../src/world/raceway/sim.js";
 import { RIVALS, soloRun, createPack, pilot } from "../src/world/raceway/rivals.js";
 import { onRequestGet, onRequestPost } from "../functions/api/race.js";
 import { localD1 } from "../scripts/localD1.mjs";
@@ -111,6 +111,42 @@ test("no wall can be driven through, over or around",()=>{
   assert.ok(worst<.45,`${worst.toFixed(2)} m into the wall at ${where}`);
 });
 
+test("the whole kart stops at a wall, nose, tail and flank",()=>{
+  let worst=0,where="";
+  for(const [id,road] of ROADS.entries()) for(const side of [-1,1]) for(let from=6;from<road.n-40;from+=37) for(const wild of [0,1]){
+    if(road.gaps.some(([a,b])=>from>a-60&&from<b+4) || !id&&from>CHASM.from-60&&from<CHASM.to+4) continue;
+    const r=Object.assign(racer(),{tick:600+from,lap:2,crossed:1,road:id,s:from,safeRoad:id,safeS:from,x:side*2,v:44,tank:1});
+    for(let i=0;i<90;i++){
+      const was=r.road;advance(r,packInput(wild&&i%40>24?-side:side,{gas:true,hop:!!wild&&i%40<30}));
+      if(r.fall||r.road!==was) break;
+      const here=ROADS[r.road], right=r.x>0?1:-1;if(here.open.some(([a,b,k])=>k===right&&r.s>a-1&&r.s<b+9)) continue;
+      const a=r.th+r.drift*.44, out=Math.max(1.36*Math.abs(cos(a))+1.7*Math.abs(sin(a)),.6*Math.abs(cos(a))+2.59*Math.abs(sin(a)));
+      const over=Math.abs(r.x)+out-edge(r,here,right)-.95; // the wall stands behind a kerb this wide
+      if(over>worst){worst=over;where=`${here.id} ${r.s|0}`;}
+    }
+  }
+  assert.ok(worst<.3,`${worst.toFixed(2)} m of kart in the wall at ${where}`);
+});
+
+test("the road you see is the road that holds, on every lap",()=>{
+  const drawn=(k,s,x)=>laid(k).some(([a,b,keep])=>s>a&&s<b&&(!keep||x>(keep.l??-99)&&x<(keep.r??99)));
+  for(const [k,road] of ROADS.entries()) for(const lap of [1,3]) for(let s=1.5;s<road.n-2;s+=k?3:1) for(let x=-road.wl[s|0]+.4;x<road.wr[s|0];x+=1.1){
+    const r=Object.assign(racer(),{tick:4000,lap,road:k,s,x});if(lap===LAPS) r.crumble.fill(1);
+    if(!ground(r)) assert.ok(!drawn(k,s,x),`${road.id} looks solid at ${s}, ${x.toFixed(1)} on lap ${lap}, but drops you`);
+  }
+  // Until it falls, each weak lane is there to drive on, and only the chasm is open.
+  for(const c of COLLAPSE) assert.ok(ground(Object.assign(racer(),{tick:4000,lap:1,s:(c.from+c.to)/2,x:(Math.max(c.x0,-6)+Math.min(c.x1,6))/2})));
+  assert.equal(laid(0).filter(([,,keep])=>keep).length,1+COLLAPSE.length);
+});
+
+test("the temple gap can be crossed down the middle or along the ledge, at any speed, on any lap",()=>{
+  for(const lap of [1,2,3]) for(const v of [4,18,36,55]) for(const x of [-9,-7,-5,0,1.5,3]) for(let t=0;t<800;t+=50){
+    const r=Object.assign(racer(),{tick:1000+t,lap,crossed:1,s:CHASM.from-3,x,safeS:CHASM.from-60});
+    for(let i=0;i<1200&&r.s<CHASM.to+3;i++){r.th=0;r.x=x;r.v=v;advance(r,packInput(0,{gas:true}));assert.ok(!r.fall,`fell on lap ${lap} at ${r.s.toFixed(0)}, line ${x}, ${v} m/s`);}
+    assert.ok(r.s>CHASM.to);
+  }
+});
+
 test("shortcuts leave and rejoin without a step or a twist",()=>{
   for(const b of ROADS.slice(1)) for(const [i,j,x] of [[0,b.from,b.out],[b.n-1,b.to,b.back]]){
     const p=k=>b["p"+k][i]-(main["p"+k][j]+main["r"+k][j]*x);
@@ -206,6 +242,17 @@ test("the pack races the player without ever touching the player's run",()=>{
   assert.deepEqual([me.s,me.x,me.v,me.lap],[alone.s,alone.x,alone.v,alone.lap]);
   assert.equal(new Set(pack.map(k=>k.name)).size,11);
   for(const k of pack) assert.ok(Math.abs(distance(k.r)-distance(me))<900,k.name+" lost touch");
+});
+
+test("rivals are shouldered aside, never thrown across the road",()=>{
+  const me=racer(), pack=createPack(), think=pilot(3);let worst=0,where="";
+  for(let n=0;n<60*170&&!me.done;n++){
+    const was=pack.pack.map(({r})=>[r.road,r.x,r.fall]), near=pack.pack.map(k=>k.r).filter(r=>r.road===me.road&&!r.fall&&Math.abs(r.s-me.s)<14)[0];
+    // Half the time, go straight for whoever is closest.
+    advance(me,near&&n%600<300?packInput(Math.max(-1,Math.min(1,(near.x-me.x)*.4-me.th*2)),{gas:true,boost:true}):think(me));pack.step(me);
+    pack.pack.forEach(({r,name},i)=>{const [road,x,fall]=was[i];if(r.road===road&&!r.fall&&!fall&&r.shield<60&&Math.abs(r.x-x)>worst){worst=Math.abs(r.x-x);where=`${name} at ${r.s|0}`;}});
+  }
+  assert.ok(worst<2,`${worst.toFixed(1)} m sideways in one step: ${where}`);
 });
 
 test("runs survive recording exactly, and broken ones are refused",()=>{

@@ -1,5 +1,5 @@
 import { ROADS, main, branches, LENGTH, LAPS, CHASM, COLLAPSE, FISTS, CRYSTALS, wrap } from "./track.js";
-import { racer, advance, packInput, progress, distance, forkOpen, slabX, sin, TOP, TIERS, PASSAGE } from "./sim.js";
+import { racer, edge, advance, packInput, progress, distance, forkOpen, slabX, sin, TOP, TIERS, PASSAGE } from "./sim.js";
 
 // Eleven rivals. Each drives the same kart as the player with the same eight
 // buttons, and reads the road ahead to decide what to press.
@@ -150,10 +150,13 @@ export function createPack(){
       const nudge=(b,strong)=>{
         if(a.road!==b.road || b.fall) return;
         const d=a.s-b.s, q=a.x-b.x;
-        if(Math.abs(d)<3.6 && Math.abs(q)<2.5 && Math.abs(a.h-b.h)<2){
-          const push=(q>=0?1:-1)*(2.5-Math.abs(q))*(strong?.5:.22), w=Math.min(ROADS[a.road].wl[Math.min(a.s|0,ROADS[a.road].n-1)],ROADS[a.road].wr[Math.min(a.s|0,ROADS[a.road].n-1)])-1.3;
-          a.x=clamp(a.x+push,-w,Math.max(w,a.x));
-          if(strong){ if(Math.abs(q)<1.7) a.v+=(d>0?1:-1)*.5; return true; }
+        if(Math.abs(d)<4.4 && Math.abs(q)<2.6 && Math.abs(a.h-b.h)<2){
+          // Shouldered aside at a pace you can see, and never through the wall on that side.
+          const road=ROADS[a.road], side=q>=0?1:-1, push=Math.min(strong?.6:.3,(2.6-Math.abs(q))*(strong?.5:.22)), room=edge(a,road,side)-1.4;
+          if(a.x*side<room) a.x=side*Math.min(room,a.x*side+push);
+          // Nose to tail nobody drives through anybody: the one behind waits, the one in front is hurried along.
+          if(Math.abs(q)<1.9){ if(d>0) a.v=Math.max(a.v,Math.min(b.v+(strong?3:1),a.v+(strong?4:.4))); else a.v=Math.min(a.v,Math.max(b.v-2,a.v-(strong?3:.8))); }
+          if(strong) return true;
         }
       };
       if(nudge(player,true)) pack[i].shove=14;

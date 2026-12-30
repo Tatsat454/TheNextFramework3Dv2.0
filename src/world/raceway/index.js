@@ -1,6 +1,6 @@
 import * as T from "three";
 import { air, GLOW } from "./air.js";
-import { ROADS, LAPS, LENGTH, COLLAPSE, FISTS, WINDS, sectionAt } from "./track.js";
+import { ROADS, LAPS, LENGTH, CHASM, COLLAPSE, FISTS, WINDS, sectionAt } from "./track.js";
 import { TICK, COUNTDOWN, TIERS, RIDER, racer, advance, packInput, encode, decode, replay, clock, distance, progress, gust, gustComing, challengeHash, readChallenge } from "./sim.js";
 import { RIVALS, pilot, createPack } from "./rivals.js";
 import { createWorld } from "./world.js";
@@ -292,6 +292,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
   function warn(){
     let kind="",text="",dir=0;const now=progress(me),wind=gustComing(me.tick,me.lap),blow=gust(me.tick,me.lap),strike=me.tick>0&&me.bolt.hit>me.tick;
     if(me.lap===LAPS&&me.crossed&&!me.road) for(let i=0;i<COLLAPSE.length;i++){const c=COLLAPSE[i],d=c.from-now;if(d<230&&now<c.to){const mid=(Math.max(c.x0,-14)+Math.min(c.x1,14))/2;kind="fall";dir=mid<0?1:-1;text=mid<0?"Road collapsing, keep right":"Road collapsing, keep left";}}
+    if(!kind&&!me.road&&CHASM.from-now<Math.max(76,me.v*2.6)&&now<CHASM.to-6){kind="fall";dir=-1;text="Gap ahead, keep left";}
     if(!kind&&strike){kind="strike";const d=me.x-me.bolt.x;text=d>=0?"Lightning, go right":"Lightning, go left";dir=d>=0?1:-1;}
     if(!kind&&me.lap>1&&!me.road&&FISTS.some(q=>q.s-now<110&&q.s-now>4)){kind="strike";text="Watch the stone rams";}
     if(!kind&&me.wind!==0&&Math.abs(blow)>1){kind="wind";dir=blow;text="Crosswind";}

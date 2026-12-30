@@ -191,7 +191,9 @@ function temple(w){
     kit.at(x,g,z,Math.atan2(-f.t.x,-f.t.z));kit.column(1.25,17+y-g,STONE,0,0,0,broken);
     if(!broken){kit.box("glow",.22,5,.22,mint,-side*1.32,(y-g)+6,0);if(r()<.5) w.vines.push(new T.Matrix4().makeTranslation(x,y+17,z).multiply(new T.Matrix4().makeRotationY(r()*6.283)).multiply(new T.Matrix4().makeTranslation(0,0,1.4)));}
   }
-  for(const s of [m("hall",30),m("chasm",25),m("chasm-end",6)]){const wd=main.wr[s]+3.4,[bx,by,bz]=xyz(main,s);if(w.blocked(bx,bz,2,by+12,by+30)) continue; // the spiral passes overhead
+  for(const s of [m("hall",30),m("chasm",25),m("chasm-end",6)]){const wd=main.wr[s]+3.4;
+    // The spiral passes overhead, so the whole length of the beam has to be clear of it.
+    if([-1,-.5,0,.5,1].some(k=>{const [bx,by,bz]=xyz(main,s,k*(wd+3));return w.blocked(bx,bz,2.5,by+12,by+30);})) continue;
     kit.beside(main,s,0,0);kit.box("stone",wd*2+5,2,3.2,STONE,0,20.6,0);kit.box("stone",wd*2+7,1,4,DARK,0,22.1,0);kit.box("glow",wd*1.5,.3,.3,mint,0,20.6,1.7);}
   // Light rises from the chasm floor.
   { const [x,y,z]=xyz(main,(CHASM.from+CHASM.to)/2,2,-24);const pool=new T.Mesh(new T.PlaneGeometry(30,64).rotateX(-Math.PI/2),shine({haze:.2,surface:"float n=fbm(vW.xz*.16+vec2(uT*.2,0.)),e=(1.-smoothstep(.15,.5,length((vUv-.5)*vec2(1.,1.))));c=vec3(.12,1.5,.95)*(n*n*3.4)*e;"}));pool.position.set(x,y,z);scene.add(pool);
@@ -214,7 +216,7 @@ function temple(w){
   props(kit,w,main,m("spiral-end",10),m("bridge",-4),{lands:["temple"],every:17});
   props(kit,w,B.passage,4,60,{lands:["temple"],every:16});props(kit,w,B.passage,235,B.passage.n-20,{lands:["temple"],every:16});
   // Scattered court of ruins.
-  for(let i=0;i<70;i++){const a=r()*6.283,d=Math.sqrt(r())*118,x=-282+Math.cos(a)*d,z=-116+Math.sin(a)*d,y=land.height(x,z);if(!land.inside(x,z,.86)||w.blocked(x,z,5.5,y-6,y+13)) continue;kit.at(x,y-.5,z,Math.round(r()*8)*.785);
+  for(let i=0;i<70;i++){const a=r()*6.283,d=Math.sqrt(r())*118,x=-282+Math.cos(a)*d,z=-116+Math.sin(a)*d,y=land.height(x,z);if(!land.inside(x,z,.86)||w.blocked(x,z,7.5,y-6,y+13)) continue;kit.at(x,y-.5,z,Math.round(r()*8)*.785);
     const k=r();if(k<.5) kit.column(r.between(.7,1.1),r.between(5,9),STONE,0,0,0,r()<.65?r.between(.25,.8):0);else if(k<.68){for(const e of [-1,1]) kit.box("stone",1.8,7,1.8,STONE,e*3.6,3,0);kit.arch(2.7,1.7,1.3,STONE,0,6.5,0,{n:9,skip:r()<.5?[2,3]:[]});}else if(k<.86) kit.box("stone",r.between(5,11)|0,3,1.4,STONE,0,1,0);else kit.tube("stone",.5,1.5,8,PALE,0,3.6,0,4).box("glow",.3,3,.3,mint,0,4,.82);}
   kit.finish("temple");
   cave(w,r);
@@ -222,7 +224,8 @@ function temple(w){
 // Temple Passage: a rough tunnel through the hill, lit by what grows in it.
 function cave(w,r){
   const P=B.passage,[from,to]=PASSAGE_ROOF,rock=w.ground;
-  const ring=(s,out)=>{const list=[],n=13;for(let i=0;i<=n;i++){const a=Math.PI*(1.09-1.18*i/n),k=(out?10.8:8.3)+(out?2.6:1.5)*noise3(Math.cos(a)*1.8+s*.045,Math.sin(a)*1.8,s*.05+(out?9:0))+(out?1.2:0)*Math.sin(a);list.push([Math.cos(a)*k,Math.max(-2.6,Math.sin(a)*k*.92)]);}return list;};
+  const ring=(s,out)=>{const list=[],n=13;for(let i=0;i<=n;i++){const a=Math.PI*(1.09-1.18*i/n),k=(out?10.8:8.3)+(out?2.6:1.5)*noise3(Math.cos(a)*1.8+s*.045,Math.sin(a)*1.8,s*.05+(out?9:0))+(out?1.2:0)*Math.sin(a);// The main road still runs close by the mouth, so the rock keeps in on that side.
+    const near=(out?9.4:8.6)+Math.max(0,s-from)*.3;list.push([P.side>0?Math.max(-near,Math.cos(a)*k):Math.min(near,Math.cos(a)*k),Math.max(-2.6,Math.sin(a)*k*.92)]);}return list;};
   for(const out of [false,true]){
     const g=sweep(P,from,to,4,s=>{const c=ring(s,out),q=[];for(let i=0;i<c.length-1;i++) q.push(out?[...c[i],...c[i+1],2]:[...c[i+1],...c[i],2]);return q;});
     g.setAttribute("top",new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(out?.95:0),1));
@@ -241,7 +244,7 @@ function bridge(w){
   gateway(kit,w,m("bridge",4),3,GLOW.cyan,"hull");
   const towers=[m("bridge",-22),m("bridge",34),m("break-end",22),m("bridge-end",-16)],tops=[];
   towers.forEach((s,i)=>{
-    const L=main.wl[s],R=main.wr[s],[x,y,z]=xyz(main,s,(R-L)/2),wd=(L+R)/2+3.2;w.islet(x,y-44,z,.34+.05*(i%2),i);kit.at(x,y,z,Math.atan2(-f.t.x,-f.t.z));
+    const L=main.wl[s],R=main.wr[s],[x,y,z]=xyz(main,s,(R-L)/2),wd=(L+R)/2+5.2;w.islet(x,y-44,z,.34+.05*(i%2),i);kit.at(x,y,z,Math.atan2(-f.t.x,-f.t.z));
     for(const k of [-1,1]){
       kit.box("stone",5.4,42,7,STONE,k*(wd+1.6),-23,0);kit.box("stone",6.4,2,8,DARK,k*(wd+1.6),-3,0);kit.box("hull",3.6,46,4.6,WHITE,k*(wd+.4),20,0,0,0,k*.055);
       kit.box("plain",4.6,1.2,5.6,GOLD,k*(wd+.9),9,0);kit.box("plain",4.4,1.2,5.4,GOLD,k*(wd-.2),29,0);kit.box("glow",.4,34,.7,cyan,k*(wd-1.4),20,2.2,0,0,k*.055);kit.box("glow",.4,34,.7,cyan,k*(wd-1.4),20,-2.2,0,0,k*.055);
@@ -253,7 +256,7 @@ function bridge(w){
   });
   // Main cables in long curves, with hangers down to the deck.
   const cable=(a,b,sag,s0,s1,k)=>{const n=16;let last=a;for(let i=1;i<=n;i++){const t=i/n,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t-sag*4*t*(1-t),a[2]+(b[2]-a[2])*t];kit.m.identity();kit.beam("plain",last,p,.55,.55,"#cfd6ea");
-      const s=s0+(s1-s0)*t;if(i<n&&s0!==s1&&!main.gaps.some(([g,h])=>s>g-1&&s<h+1)){const d=xyz(main,s,k*((k<0?main.wl:main.wr)[Math.round(s)]+1.2),.4);if(p[1]>d[1]+1){kit.beam("plain",p,d,.16,.16,"#b9c3de");if(i%3===0) kit.at(...d).box("glow",.4,.9,.4,cyan,0,.4,0);}}
+      const s=s0+(s1-s0)*t;if(i<n&&s0!==s1&&!main.gaps.some(([g,h])=>s>g-1&&s<h+1)){const out=(k<0?main.wl:main.wr)[Math.round(s)],d=xyz(main,s,k*(out+2.4),.4);if(p[1]>d[1]+1){kit.beam("plain",d,xyz(main,s,k*(out+.3),-.9),.3,.3,"#b9c3de");kit.beam("plain",p,d,.16,.16,"#b9c3de");if(i%3===0) kit.at(...d).box("glow",.4,.9,.4,cyan,0,.4,0);}}
       last=p;}};
   for(const j of [0,1]){const k=j?1:-1;cable(tops[0][j],tops[1][j],30,towers[0],towers[1],k);cable(tops[2][j],tops[3][j],32,towers[2],towers[3],k);
     const a=k<0?xyz(main,m("peak",-4),-13,-1):xyz(main,m("passage-join",-16),29,-3);cable(a,tops[0][j],3,0,0,k);
@@ -261,8 +264,8 @@ function bridge(w){
     const q=tops[1][j],e=[q[0]+44,q[1]-58,q[2]+k*6];cable(q,e,9,0,0,k);const q2=tops[2][j],e2=[q2[0]-34,q2[1]-66,q2[2]-k*5];cable(q2,e2,9,0,0,k);w.arcs.link(e,e2,14,.12);const t3=tops[3][j];cable(t3,[t3[0]+26,t3[1]-60,t3[2]+k*8],7,0,0,k);}
   props(kit,w,main,m("bridge",8),m("break",-6),{every:21});props(kit,w,main,m("break-end",6),m("bridge-end",-6),{every:21});
   // Conductors along the deck, and lightning between them.
-  for(let s=m("bridge",50);s<m("bridge-end",-26);s+=27){if(main.gaps.some(([a,b])=>s>a-9&&s<b+9)) continue;for(const k of [-1,1]){kit.beside(main,s,k*(main.wl[s]+2),0);kit.box("hull",1.5,3,1.5,WHITE,0,.6,0);kit.tube("plain",.12,.55,4.4,GOLD,0,4,0,8);kit.ring("glow",.75,.14,cyan,0,4.4,0,{rx:Math.PI/2,seg:12,sides:4});kit.ring("glow",.55,.12,cyan,0,5.4,0,{rx:Math.PI/2,seg:12,sides:4});}
-    const a=xyz(main,s,-(main.wl[s]+2),6.4),b=xyz(main,s,main.wl[s]+2,6.4);w.arcs.link(a,[(a[0]+b[0])/2,a[1]+9,(a[2]+b[2])/2],5,.1);w.arcs.link(b,[(a[0]+b[0])/2,b[1]+9,(a[2]+b[2])/2],5,.1);}
+  for(let s=m("bridge",50);s<m("bridge-end",-26);s+=27){if(main.gaps.some(([a,b])=>s>a-9&&s<b+9)) continue;for(const k of [-1,1]){kit.beside(main,s,k*(main.wl[s]+2.9),0);kit.box("hull",1.5,3,1.5,WHITE,0,.6,0);kit.box("hull",2.6,.5,1.1,WHITE,-k*1.4,-.8,0);kit.tube("plain",.12,.55,4.4,GOLD,0,4,0,8);kit.ring("glow",.75,.14,cyan,0,4.4,0,{rx:Math.PI/2,seg:12,sides:4});kit.ring("glow",.55,.12,cyan,0,5.4,0,{rx:Math.PI/2,seg:12,sides:4});}
+    const a=xyz(main,s,-(main.wl[s]+2.9),6.4),b=xyz(main,s,main.wl[s]+2.9,6.4);w.arcs.link(a,[(a[0]+b[0])/2,a[1]+9,(a[2]+b[2])/2],5,.1);w.arcs.link(b,[(a[0]+b[0])/2,b[1]+9,(a[2]+b[2])/2],5,.1);}
   for(const [name,off] of [["break",-1],["break-end",2],["bridge-end",-1],["falls",2]]){kit.beside(main,m(name,off),0,0,{tilt:true});for(let i=0;i<9;i++) kit.beam("plain",[(i-4)*2.3,-.8,0],[(i-4)*2.3+r.between(-.6,.6),-.8-r.between(0,1.6),(off<0?-1:1)*r.between(1.4,4)],.35,.35,"#5a647f");}
   kit.finish("bridge");
 }

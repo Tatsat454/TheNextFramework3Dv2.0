@@ -1,6 +1,6 @@
 import * as T from "three";
 import { lit, shine, texture, dice, noise3, air, GLOW } from "./air.js";
-import { ROADS, main, branches, LENGTH, SECTIONS, PADS, CRYSTALS, CHASM, FISTS, COLLAPSE, PASSAGE_WALL, LANE, WALL, TUBE } from "./track.js";
+import { ROADS, main, branches, LENGTH, SECTIONS, PADS, CRYSTALS, CHASM, FISTS, COLLAPSE, PASSAGE_WALL, LANE, WALL, TUBE, laid } from "./track.js";
 import { edge as edgeAt, slabX, fist, COLLAPSE_WARNING, RIDER, WEDGE } from "./sim.js";
 import { TRIPLANAR } from "./land.js";
 
@@ -180,16 +180,7 @@ export function createRoads(scene){
   };
   ROADS.forEach((road,k)=>{
     // Solid runs between the jumps. Where a lane will fall away, only its safe side is part of the road.
-    let runs=[[0,road.closed?road.n:road.n-1]];
-    const split=(a,b,keep)=>{runs=runs.flatMap(([p,q])=>b<=p||a>=q?[[p,q]]:[[p,a],...(keep?[[a,b,keep]]:[]),[b,q]].filter(([x,y])=>y-x>.5));};
-    for(const [a,b] of road.gaps) split(a,b);
-    if(!k){
-      split(CHASM.from,CHASM.to,{r:CHASM.ledge});
-      for(const c of COLLAPSE) split(c.from,c.to,c.x0<-50?{l:c.x1,bare:-1}:{r:c.x0,bare:1});
-    }
-    // The main road steps from wide to narrow at each fork and back at each merge, so the drawing breaks there too.
-    if(!k) for(const o of branches) for(const at of [o.from,o.to]) runs=runs.flatMap(([p,q,keep])=>at<=p||at>=q?[[p,q,keep]]:[[p,at,keep],[at,q,keep]]);
-    for(const [a,b,keep] of runs){
+    for(const [a,b,keep] of laid(k)){
       const lo=!k&&branches.some(o=>o.from===a)?a+1:a, hi=!k&&branches.some(o=>o.to===b)?b-1:b;
       cut(road,a,b,s=>{
         const at=clamp(s,Math.max(0,lo),Math.min(road.n-1,hi)), l=keep?.l??-edgeAt(free,road,-1,at), r=keep?.r??edgeAt(free,road,1,at), mouth=side=>shared(road,side,s);
@@ -221,10 +212,20 @@ export function createRoads(scene){
   const cyan=new T.Color(GLOW.cyan);
   const pads=new T.Mesh(merge(PADS.map(p=>[decal(ROADS[p.road],p.s+.5,p.x,5.2,7.6),cyan])),shine({vertexColors:true,haze:.5,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,surface:`
     vec2 q=vUv;float e=min(min(q.x,1.-q.x),min(q.y,1.-q.y));
-    float arrow=fract(q.y*2.6-abs(q.x-.5)*1.9-uT*2.4),lit=smoothstep(.36,.46,arrow)*(1.-smoothstep(.93,1.,arrow));
+    float arrow=fract(q.y*2.6+abs(q.x-.5)*1.9-uT*2.4),lit=smoothstep(.36,.46,arrow)*(1.-smoothstep(.93,1.,arrow));
     float frame_=(1.-smoothstep(.025,.05,e)),shape=smoothstep(0.,.03,e);
     c=c*(lit*2.7+frame_*2.2+.32)*shape+vec3(.9)*lit*shape*.8;`}));
   pads.renderOrder=2;group.add(pads);
+  // Before the chasm, arrows of light lead across to the ledge that always holds, and a striped band marks the brink.
+  const mint=new T.Color(GLOW.mint), amber=new T.Color("#ffb52e"), lead=[], brink=CHASM.from-2.2, left=-8.1;
+  for(let i=0;i<7;i++) lead.push([decal(main,CHASM.from-66+i*9.5,-1+(left+1)*Math.min(1,i/5),3.6,6),mint]);
+  for(let i=0;i<5;i++) lead.push([decal(main,CHASM.from+4+i*10.5,left,2.8,5),mint]);
+  const guide=new T.Mesh(merge(lead),shine({vertexColors:true,haze:.4,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,surface:`
+    float v=vUv.y+abs(vUv.x-.5)*.9,run=.55+.45*sin(uT*6.-vUv.y*3.),lit=smoothstep(.42,.48,v)*(1.-smoothstep(.66,.72,v))+smoothstep(.74,.80,v)*(1.-smoothstep(.95,1.,v));
+    c=c*lit*(1.1+1.5*run);`}));
+  const reach=main.wr[Math.round(brink)]-CHASM.ledge, band=new T.Mesh(merge([[decal(main,brink,CHASM.ledge+reach/2,reach,3),amber]]),shine({vertexColors:true,haze:.4,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,surface:`
+    float bar=smoothstep(.44,.5,abs(fract(vUv.x*${(reach/2.2).toFixed(2)}+vUv.y*.9)-.5)+.12),lip=smoothstep(.9,.94,vUv.y);c=c*(bar*1.5+lip*3.);`}));
+  for(const mesh of [guide,band]){mesh.renderOrder=2;group.add(mesh);}
 
   // Chevrons on the outside of every tight corner.
   const signs=[], turnAt=s=>main.turn[((Math.round(s)%LENGTH)+LENGTH)%LENGTH];
@@ -262,7 +263,8 @@ export function createRoads(scene){
   const slabMat=lit({uniforms:{stone:{value:texture("stone.jpg")},paved:{value:texture("paved.jpg")},drop},side:T.DoubleSide,
     vertexPars:"attribute vec4 way;attribute vec4 heart;varying vec4 vWay;varying float vHot;uniform float drop[4];",
     vertexMain:`vWay=way;float t=way.w<.5?drop[0]:way.w<1.5?drop[1]:way.w<2.5?drop[2]:drop[3];
-      float wait=heart.w*.55,fall=max(0.,t-1.-wait),shake=clamp(t*1.4,0.,1.)*step(fall,.001);vHot=clamp(t*1.2,0.,1.);
+      // Every piece is on its way down by the moment the road stops holding (t = 1), never after it.
+      float wait=heart.w*.3,fall=max(0.,t-.7-wait),shake=clamp(t*1.4,0.,1.)*step(fall,.001);vHot=clamp(t*1.2,0.,1.);
       vec3 rel=position-heart.xyz;float a=fall*(1.2+heart.w*2.2)*(heart.w>.5?1.:-1.),ca=cos(a),sa=sin(a);
       rel=vec3(rel.x*ca-rel.y*sa,rel.x*sa+rel.y*ca,rel.z);
       moved=heart.xyz+rel+vec3(sin(uT*47.+heart.w*60.),sin(uT*59.+heart.w*90.),cos(uT*53.+heart.w*40.))*.09*shake-vec3(0.,17.*fall*fall,0.);`,

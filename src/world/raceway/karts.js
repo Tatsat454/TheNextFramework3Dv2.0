@@ -205,7 +205,7 @@ export function createKarts(scene,crew,{ghost=null}={}){
   const shade=ghost?null:new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),Object.assign(shine({add:false,haze:0,pars:"varying float dim;",vertexPars:"varying float dim;",vertexMain:"dim=length(wm[0].xyz);",surface:"float r=length((vUv-.5)*2.);a=(1.-smoothstep(.15,1.,r))*.62*clamp((5.6-dim)*.6,0.,1.);c=vec3(.02,.015,.06);if(a<.01)discard;",polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}),{transparent:true,depthWrite:false}),n);
   if(shade){shade.frustumCulled=false;shade.renderOrder=2;scene.add(shade);}
 
-  const f=makeFrame(),m=new T.Matrix4(),q=new T.Matrix4(),e=new T.Euler(),v=new T.Vector3(),one=new T.Vector3(),turn=new T.Quaternion(),hide=new T.Matrix4().makeScale(0,0,0),look=new T.Vector3();
+  const f=makeFrame(),near=makeFrame(),lean=new T.Vector3(),rear=new T.Vector3(),m=new T.Matrix4(),q=new T.Matrix4(),e=new T.Euler(),v=new T.Vector3(),one=new T.Vector3(),turn=new T.Quaternion(),hide=new T.Matrix4().makeScale(0,0,0),look=new T.Vector3();
   const away=i=>{hull.setMatrixAt(i,hide);person.setMatrixAt(i,hide);for(let j=0;j<4;j++) wheels.setMatrixAt(i*4+j,hide);flames.setMatrixAt(i*2,hide);flames.setMatrixAt(i*2+1,hide);shade?.setMatrixAt(i,hide);};
   const state=crew.map(()=>({at:new T.Vector3(),up:new T.Vector3(0,1,0),ahead:new T.Vector3(0,0,-1),right:new T.Vector3(1,0,0),matrix:new T.Matrix4(),yaw:0,roll:0,pitch:0,spin:0,squash:0,flip:0,steer:0,push:0,high:0}));
   return {
@@ -219,20 +219,27 @@ export function createKarts(scene,crew,{ghost=null}={}){
         const o=state[i],ease=k=>snap?1:1-Math.exp(-dt*k);
         if(!r||r.hidden){away(i);return;}
         const road=ROADS[r.road],pace=Math.min(1,r.v/41),flying=r.h>.25;
-        frame(road,r.s,f);onRoad(f,r.x,r.h,o.at);o.up.copy(f.u);
+        frame(road,r.s,f);onRoad(f,r.x,r.h,o.at);
+        // It sits on the road under its own wheels, not on the slope of the centre line: where the road twists, the two part.
+        onRoad(frame(road,r.s+1.6,near),r.x,0,lean);onRoad(frame(road,r.s-1.6,near),r.x,0,rear);
+        lean.sub(rear).normalize().lerp(f.t,T.MathUtils.clamp(r.h/1.5,0,1)).normalize();o.up.crossVectors(f.r,lean).normalize();
         o.steer+=(r.steer-o.steer)*ease(14);
         const slip=r.drift?r.drift*(.34+.10*Math.sin(air.uT.value*9)):0;
         o.yaw+=(slip+o.steer*.10-o.yaw)*ease(9);
         o.roll+=((r.drift?-r.drift*.13:-o.steer*.075)*pace-o.roll)*ease(9);
         o.pitch+=((flying?T.MathUtils.clamp(r.vh*.022,-.32,.30):r.boost>0?.075:0)-o.pitch)*ease(flying?5:9);
+        // Near the ground there is no room to tip: nose and tail stay out of the road.
+        const tip=.09+Math.max(0,r.h)*.4;o.pitch=T.MathUtils.clamp(o.pitch,-tip,tip);
         // Land with a squash that springs back.
         if(o.high>1.1&&r.h<=.05) o.squash=Math.min(.32,.12+o.high*.05);o.high=r.h<=.05?0:Math.max(o.high,r.h);o.squash*=Math.exp(-dt*9);
         const spin=r.stun>0?(1-r.stun/46)*12.566:0;
         o.flip=r.trick&&flying?Math.min(6.2832,o.flip+dt*9.5):o.flip>.1&&o.flip<6.2?o.flip+dt*12:0;if(o.flip>=6.2832&&!(r.trick&&flying)) o.flip=0;
-        o.ahead.copy(f.t).applyAxisAngle(f.u,-r.th);o.right.crossVectors(o.ahead,f.u);
-        m.makeBasis(o.right,f.u,v.copy(o.ahead).negate()).setPosition(o.at);o.matrix.copy(m);
-        const bob=Math.sin(air.uT.value*43+i*2)*.012*pace;
-        m.multiply(q.compose(v.set(0,flying?0:bob,0),turn.setFromEuler(e.set(o.pitch,-o.yaw-spin,o.roll,"YXZ")),one.set(SIZE*(1+o.squash*.5),SIZE*(1-o.squash),SIZE*(1+o.squash*.3))));
+        o.ahead.copy(lean).applyAxisAngle(o.up,-r.th);o.right.crossVectors(o.ahead,o.up);
+        m.makeBasis(o.right,o.up,v.copy(o.ahead).negate()).setPosition(o.at);o.matrix.copy(m);
+        // A roll that finishes on the ground is lifted just enough to clear it.
+        const c=Math.cos(o.flip),n=Math.abs(Math.sin(o.flip)),clear=o.flip?Math.max(0,SIZE*Math.max(.7*c+1.28*n-.6,1.2*n-.8*c-.6,.5*n-1.2*c-.6)-Math.max(0,r.h)):0;
+        const bob=clear+Math.sin(air.uT.value*43+i*2)*.012*pace;
+        m.multiply(q.compose(v.set(0,flying?clear:bob,0),turn.setFromEuler(e.set(o.pitch,-o.yaw-spin,o.roll,"YXZ")),one.set(SIZE*(1+o.squash*.5),SIZE*(1-o.squash),SIZE*(1+o.squash*.3))));
         if(o.flip) m.multiply(q.makeTranslation(0,.7,0)).multiply(q.makeRotationZ(i%2?o.flip:-o.flip)).multiply(q.makeTranslation(0,-.7,0));
         hull.setMatrixAt(i,m);
         person.setMatrixAt(i,q.compose(v.set(o.steer*.05,0,0),turn.setFromEuler(e.set(r.boost>0?.05:0,-o.steer*.10-o.yaw*.35,-o.steer*.11,"YXZ")),one.set(1,1,1)).premultiply(m));
@@ -241,7 +248,7 @@ export function createKarts(scene,crew,{ghost=null}={}){
         const want=r.boost>0?1:r.v>4?.16+.1*pace:0;o.push+=(want-o.push)*ease(12);
         for(const j of [0,1]){flames.setMatrixAt(i*2+j,q.makeTranslation(j?.40:-.40,.80,1.72).premultiply(m));push.array[i*2+j]=o.push;}
         for(const w of [hull,person,wheels]){const a=w.geometry.attributes.trim,c=w===wheels?4:1;for(let j=0;j<c;j++) a.array[(i*c+j)*4+3]=o.push;}
-        if(shade){if(r.fall||r.h<-.2||r.h>14) shade.setMatrixAt(i,hide);else{onRoad(f,r.x,.07,v);const k=3.5+r.h*.25;q.makeBasis(o.right,f.u,one.copy(o.ahead).negate()).scale(one.set(k,1,k*1.35)).setPosition(v);shade.setMatrixAt(i,q);}}
+        if(shade){if(r.fall||r.h<-.2||r.h>14) shade.setMatrixAt(i,hide);else{onRoad(f,r.x,.07,v);const k=3.5+r.h*.25;q.makeBasis(o.right,o.up,one.copy(o.ahead).negate()).scale(one.set(k,1,k*1.35)).setPosition(v);shade.setMatrixAt(i,q);}}
         // A rival right behind you would fill the lens, so it fades as it comes between you and the camera.
         const gone=lens&&i?1-T.MathUtils.smoothstep(v.copy(o.at).sub(lens.position).dot(look),5,6.1):0;
         for(const w of [hull,person,wheels]){const a=w.geometry.attributes.gone,c=w===wheels?4:1;for(let j=0;j<c;j++) a.array[i*c+j]=gone;}

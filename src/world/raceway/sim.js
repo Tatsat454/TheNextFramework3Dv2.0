@@ -73,9 +73,10 @@ export function gust(tick,lap){
 }
 export const gustComing=(tick,lap)=>lap>1 && tick>0 && tick%480>60 && tick%480<150 ? (hash((tick/480|0)+17)>.5?1:-1) : 0;
 export function slabX(slab,tick,lap){
+  // They drift on lap two and really slide on lap three, but the middle of the road always has stone under it.
   if(lap<2) return slab.x-1.6;
   const t=((tick/200+slab.phase)%4+4)%4, k=t<2?t-1:3-t; // there and back again
-  return slab.x+k*(1.5-.5*k*k)*slab.swing*(lap>2?1:.75);
+  return slab.x-1.5+k*(1.5-.5*k*k)*slab.swing*(lap>2?.8:.42);
 }
 const FIST=250;
 // 0 raised, up to 1 on the floor. `shake` is the warning before it drops.
@@ -87,21 +88,23 @@ export function fist(f,tick,lap){
 export const COLLAPSE_WARNING=80;
 export const collapsed=(r,i)=>r.crumble[i]>0 && r.tick-r.crumble[i]>COLLAPSE_WARNING;
 
-function ground(r){
+// Two wheels on the stone are enough to stay up, and a kart is long enough to bridge the cracks between slabs.
+const GRIP=.8, SPAN=2.1;
+export function ground(r){
   const road=ROADS[r.road], s=r.s;
   for(const [a,b] of road.gaps) if(s>a && s<b) return false;
   if(r.road) return true;
   if(s>CHASM.from && s<CHASM.to){
-    if(r.x<CHASM.ledge) return true;
+    if(r.x<CHASM.ledge+GRIP) return true;
     for(const slab of CHASM.slabs){
       const dx=r.x-slabX(slab,r.tick,r.lap);
-      if(s>slab.s-slab.half && s<slab.s+slab.half && dx<slab.wide && dx>-slab.wide) return true;
+      if(s>slab.s-slab.half-SPAN && s<slab.s+slab.half+SPAN && dx<slab.wide+GRIP && dx>-slab.wide-GRIP) return true;
     }
     return false;
   }
   if(r.lap===LAPS) for(let i=0;i<COLLAPSE.length;i++){
     const c=COLLAPSE[i];
-    if(s>c.from && s<c.to && r.x>c.x0 && r.x<c.x1 && collapsed(r,i)) return false;
+    if(s>c.from && s<c.to && r.x>c.x0+GRIP && r.x<c.x1-GRIP && collapsed(r,i)) return false;
   }
   return true;
 }
@@ -113,6 +116,11 @@ export function edge(r,road,side,s=r.s){
   if(side===b.side && s>b.from-60 && s<=b.from+1) return Math.min(w,8.5);
   return w;
 }
+// Where a road narrows, the nose meets the wall before the middle does. A sudden step is a fork, with a divider of its own.
+const clearWidth=(r,road,side,s=r.s)=>{
+  const here=edge(r,road,side,s), soon=edge(r,road,side,s+2.2);
+  return soon<here && here-soon<1.6 ? soon : here;
+};
 const openEdge=(road,side,s)=>{
   for(const [a,b,k] of road.open) if(k===side && s>a && s<b) return true;
   return false;
@@ -131,6 +139,22 @@ const NOSE=ROADS.map((b,k)=>{
   const w=(b.side<0?main.wl:main.wr)[b.from+2], far=b.out*b.side-LANE;
   return [(w+far)/2,(far-w)/2+KART];
 });
+// How far the bodywork reaches sideways from its middle: little when it runs straight, a lot when it points at the
+// wall or hangs its tail out in a drift.
+function girth(r){
+  const a=r.th+r.drift*.44, c=cos(a), n=sin(a), cc=c<0?-c:c, nn=n<0?-n:n;
+  return Math.max(1.36*cc+1.7*nn, .6*cc+2.59*nn);
+}
+const KERB=.95; // a kerb this wide lies between the edge of the road and the wall
+// Where two roads run side by side they share one wall, and there is less room for the kerb.
+const BESIDE=32;
+const beside=(road,side,s)=>{
+  if(road!==main) return s<BESIDE && side===-road.side || s>road.n-1-BESIDE && side===-road.joinSide;
+  for(const b of branches) if(s>b.from && s<b.from+BESIDE && side===b.side || s>b.to-BESIDE && s<b.to && side===b.joinSide) return true;
+  return false;
+};
+// How close to the edge the middle of the kart can come before some part of it meets the wall.
+const berth=(r,road,side)=>beside(road,side,r.s)?Math.max(KART+.6,girth(r)+.2):Math.max(KART,girth(r)-KERB);
 export const WEDGE=10; // metres of it before the split
 const PART=5; // and the kart starts moving over this far ahead of its tip, so its flank clears the point
 const HOLES=COLLAPSE.map(c=>[c.from-60,c.to]);
@@ -243,9 +267,9 @@ export function advance(r,input){
   if(!r.road){
     for(let k=1;k<ROADS.length;k++){
       const b=ROADS[k], [nose,half]=NOSE[k];
-      if(r.s>b.from-WEDGE-PART && r.s<b.from+1.5 && s<b.from+1.5 && forkOpen(r,k)){
-        const past=Math.min(WEDGE,r.s-b.from+WEDGE), reach=past<0?KART*(past+PART)/PART:KART+(half-KART)*past/WEDGE, off=r.x*b.side-nose;
-        if(off<reach && off>-reach) r.x=b.side*(nose+(off<0?-reach:reach));
+      if(r.s>b.from-WEDGE-PART && r.s<b.from+1.5 && s<b.from+1.5){
+        const past=Math.min(WEDGE,r.s-b.from+WEDGE), body=Math.max(1.4,girth(r)), reach=past<0?body*(past+PART)/PART:body+(half-KART)*past/WEDGE, off=r.x*b.side-nose;
+        if(off<reach && off>-reach) r.x=b.side*(nose+(off<0||!forkOpen(r,k)?-reach:reach)); // while the way is shut there is only one side to pass on
       }
       if(s<b.from && r.s>=b.from && r.s<b.from+6 && r.x*b.side>nose && forkOpen(r,k)){
         r.road=k; r.s-=b.from; r.x-=b.out; road=b;
@@ -266,16 +290,16 @@ export function advance(r,input){
   }
 
   // ---- Edges
-  const side=r.x<0?-1:1, wide=edge(r,road,side), over=r.x*side-wide;
-  if(over>-KART){
+  const side=r.x<0?-1:1, wide=clearWidth(r,road,side), over=r.x*side-wide, room=berth(r,road,side);
+  if(over>-room){
     // An open edge lets you off, except while a kart is still shielded, in mid-jump, or with its flank about to meet the end of the next wall.
     if(!mag && !r.shield && openEdge(road,side,r.s) && !overGap(road,r.s) && (over>.5 || openEdge(road,side,r.s+9))){
       if(over>.5 && !flying || over>2.5){ r.h=Math.min(r.h,-.01); r.vh=0; drop(r); return r; }
     }else{
       // A wall holds at any height, so no jump can clear it. Where the road narrows it carries the kart in with it.
-      const hit=v*n*side, was=edge(r,road,side,s), closing=r.s>s&&r.s-s<4&&was>wide?was-wide:0;
+      const hit=v*n*side, was=clearWidth(r,road,side,s), closing=r.s>s&&r.s-s<4&&was>wide?was-wide:0;
       if(over-closing>1.6){ drop(r); return r; } // already out past an open edge where this wall begins: a fall, not a way back in
-      r.x=side*Math.max(wide-KART,r.x*side-.3-closing-(hit>0?hit*dt:0));
+      r.x=side*Math.max(wide-room,r.x*side-.3-closing-(hit>0?hit*dt:0));
       if(hit>0){
         r.v-=hit*(hit>9?.62:.3);
         r.th*=-.22;
@@ -322,7 +346,7 @@ export function advance(r,input){
         if(down>.6){
           if(t<176 && !r.stun){ r.stun=44; r.v*=.25; r.events.push("crush"); }
           else if(r.v>10){ r.v=8; r.bump=16; r.events.push("bump"); }
-          r.x+=(q<0?-1:1)*9*dt;
+          r.x+=(q<0?-1:1)*16*dt;
           if(d<0 && r.s-ds<f.s) r.s=Math.min(r.s,f.s-f.half-1.1);
         }
       }
