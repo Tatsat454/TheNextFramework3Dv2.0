@@ -147,6 +147,17 @@ test("every hazard gives warning before it can hurt",()=>{
   assert.ok(strikes>4);
 });
 
+test("distance raced only ever grows, so places never jump at the line",()=>{
+  const r=racer(),think=pilot(2);let last=distance(r);
+  assert.ok(last<0,"the grid sits behind the line");
+  while(!r.done){
+    advance(r,think(r));
+    const now=distance(r);
+    if(!r.done) assert.ok(now-last>-60&&now-last<30,`jumped ${now-last} m on lap ${r.lap} at ${r.s}`);
+    last=now;
+  }
+});
+
 test("the pack races the player without ever touching the player's run",()=>{
   const {pack,step}=createPack(),think=pilot(3),me=racer(),alone=racer(),again=pilot(3);
   for(let i=0;i<6000;i++){

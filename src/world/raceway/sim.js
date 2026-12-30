@@ -49,7 +49,7 @@ export function racer(slot=7){
   const [start,lane]=GRID(slot);
   return {tick:-COUNTDOWN,lap:1,road:0,s:wrap(LENGTH-9-start),x:lane,th:0,v:0,steer:0,h:0,vh:0,air:0,
     drift:0,slide:0,trick:0,boost:0,force:0,tank:.35,stun:0,fall:0,shield:0,revs:0,spin:0,held:0,
-    gate:GATES.length,splits:[],time:0,done:false,scrape:0,bump:0,wall:0,wind:0,
+    gate:GATES.length,splits:[],time:0,done:false,crossed:0,scrape:0,bump:0,wall:0,wind:0,
     safeRoad:0,safeS:wrap(LENGTH-9-start),got:new Int32Array(CRYSTALS.length).fill(-9999),
     crumble:new Int32Array(COLLAPSE.length),bolt:{hit:-1,road:0,s:0,x:0},events:[]};
 }
@@ -59,7 +59,7 @@ export const progress=r=>{
   return r.road?road.from+Math.min(1,r.s/(road.n-1))*(road.to-road.from):r.s;
 };
 // The grid sits behind the line, so distance before the first crossing is negative.
-export const distance=r=>(r.lap-1)*LENGTH+progress(r)-(r.gate===GATES.length && progress(r)>LENGTH*.9 ? LENGTH : 0);
+export const distance=r=>(r.lap-1)*LENGTH+progress(r)-(!r.crossed && progress(r)>LENGTH/2 ? LENGTH : 0);
 
 // ---- The storm, as functions of time ---------------------------------------
 export const RIDER=4, PASSAGE=2;
