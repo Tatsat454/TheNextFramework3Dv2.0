@@ -47,6 +47,8 @@
 .race-section{position:absolute;left:clamp(18px,3vw,46px);bottom:calc(clamp(12px,3vh,34px) + clamp(84px,15vh,150px)*.8 + 2.6vh);font-size:clamp(24px,5.6vh,58px);font-weight:800;font-style:italic;letter-spacing:-.02em;color:var(--here);opacity:0;transform:translateX(-50px);transition:opacity .35s,transform .5s cubic-bezier(.2,.9,.3,1)}
 .race-section.show{opacity:1;transform:none}
 .race-tools{position:absolute;right:clamp(10px,2vw,28px);top:clamp(8px,1.6vh,16px);display:flex;gap:4px;z-index:3}
+/* You can change your mind while the course loads. */
+.race[data-phase=load] .race-tools{z-index:7}
 .race-tools button{padding:8px 11px;font-size:15px;font-weight:600;text-shadow:0 1px 6px var(--ink),0 0 2px var(--ink)}
 .race-tools button:hover{color:var(--volt)}
 .race:not([data-phase=race],[data-phase=count]) .race-tools [data-do=pause]{display:none}
