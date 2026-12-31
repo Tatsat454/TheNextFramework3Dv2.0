@@ -22,10 +22,13 @@ function racerId(){
   return mine();
 }
 
+// A slow phone can be busy drawing for seconds while an answer waits to be read.
+const patience=()=>AbortSignal.timeout(25_000);
+
 // Returns null while no leaderboard is connected. Racing never waits for it.
 export async function fetchBoard(){
   try{
-    const id=mine(), response=await fetch("/api/race",{headers:id?{"X-Racer":id}:{},signal:AbortSignal.timeout(5000)});
+    const id=mine(), response=await fetch("/api/race",{headers:id?{"X-Racer":id}:{},signal:patience()});
     const data=response.ok && await response.json();
     if(data?.ready!==true || !Array.isArray(data.top)) return null;
     const ghost=data.leader && replay(data.leader.run);
@@ -35,7 +38,7 @@ export async function fetchBoard(){
 export async function submitRun(name,run){
   try{
     const response=await fetch("/api/race",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({player:racerId(),name:cleanName(name),run}),signal:AbortSignal.timeout(9000)});
+      body:JSON.stringify({player:racerId(),name:cleanName(name),run}),signal:patience()});
     return await response.json();
   }catch{return {saved:false,reason:"down"};}
 }
