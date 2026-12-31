@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { encode, decode, replay, MAX_RUN } from "../src/world/raceway/sim.js";
 import { RIVALS, soloRun } from "../src/world/raceway/rivals.js";
 import { rows, standing } from "../src/world/raceway/board.js";
-import { respond, household } from "../worker/api.js";
+import { respond } from "../worker/api.js";
+import { household } from "../worker/http.js";
 import { decent } from "../worker/names.js";
 import { localBoard } from "../scripts/localBoard.mjs";
 

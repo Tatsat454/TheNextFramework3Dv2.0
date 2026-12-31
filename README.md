@@ -195,16 +195,16 @@ Use checkpoint **1**, then **E**, or open `/?postoffice`. Walk with **WASD** or 
 - [The Next Framework (blog)](https://thenextframework.blog/)
 - [Email](mailto:tat.upadhyay@gmail.com)
 
-#### Direct delivery on Cloudflare Pages
+#### Direct delivery
 
-The repository includes a Pages Function at `functions/api/contact.js`. Deploy the repository with Pages Functions enabled and the existing Vite build command. Vite alone previews the email-app and copy options.
+The site's Worker sends the postcards with [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (`worker/contact.js`). It needs no key, and sending to your own verified address is free. Until it is set up, the form offers the visitor's email app and a copy button instead.
 
-1. In [Resend](https://resend.com/docs/api-reference/emails/send-email), verify a sending domain and create a sending-only API key.
-2. Under [Pages variables and secrets](https://developers.cloudflare.com/pages/functions/bindings/#secrets), add `RESEND_API_KEY` as a secret and `CONTACT_FROM` as a verified sender address. Keep them server-side. Never use a VITE_ prefix or commit credentials.
-3. Before public launch, set a Cloudflare rate limit for POST requests to `/api/contact` on the portfolio domain to reduce spam. Keep previews unconfigured unless testing delivery.
-4. Redeploy. A GET to `/api/contact` should return `{"ready":true}` when both settings are present. This confirms configuration only. Confirm delivery with a real submission before relying on the inbox.
+1. In the Cloudflare dashboard, open **Compute > Email Service > Email Routing**, add the portfolio address as a [destination address](https://developers.cloudflare.com/email-service/configuration/destination-addresses/), and press the link in the email Cloudflare sends to it.
+2. In **Compute > Email Service > Email Sending**, select **Onboard Domain** and choose a [subdomain](https://developers.cloudflare.com/email-service/configuration/subdomains/) such as `post.` in front of the site's domain. Cloudflare adds the DNS records it needs there and leaves the main domain's own mail alone.
+3. In `wrangler.jsonc`, set `CONTACT_FROM` to an address on that subdomain, such as `sam@` in front of it. The one under `previews` is for test sites, the other for the live site. Push.
+4. A GET to `/api/contact` now returns `{"ready":true}`. This confirms the settings only, so send yourself a real postcard too.
 
-Mail goes only to the portfolio address. The visitor’s email is the reply address. If sending fails, the draft stays on screen and can be copied or opened in a mail app. Run `node --test tests/*.test.mjs` for offline tests.
+Mail goes only to the portfolio address. The visitor's email is the reply address. One visitor can send about three postcards a minute, and everybody together about ten. If sending fails, the draft stays on screen and can be copied or opened in a mail app. Run `node --test tests/*.test.mjs` for offline tests.
 
 ---
 

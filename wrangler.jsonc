@@ -1,5 +1,5 @@
 {
-  // The live site and its leaderboard. Merging to main deploys it. Every other
+  // The live site, its leaderboard and its postcards. Merging to main deploys it. Every other
   // branch gets its own test address with its own empty board.
   "name": "thenextframework3dv2-0",
   "main": "worker/index.js",
@@ -7,15 +7,30 @@
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/race"]
+    "run_worker_first": ["/api/race", "/api/contact"]
   },
   "exports": {
     "RaceBoard": { "type": "durable-object", "storage": "sqlite" }
   },
+  // Sam's postcards. Leave CONTACT_FROM empty until its domain can send mail: the
+  // form then opens the visitor's own email app. The README has the steps.
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": { "CONTACT_FROM": "" },
+  "ratelimits": [
+    { "name": "POSTCARDS", "namespace_id": "2601", "simple": { "limit": 3, "period": 60 } },
+    { "name": "MAILBAG", "namespace_id": "2602", "simple": { "limit": 10, "period": 60 } }
+  ],
   "workers_dev": true,
   "preview_urls": true,
   "observability": { "enabled": true },
+  // Test sites take none of the settings above, so they are repeated here.
   "previews": {
-    "observability": { "enabled": true }
+    "observability": { "enabled": true },
+    "send_email": [{ "name": "EMAIL" }],
+    "vars": { "CONTACT_FROM": "" },
+    "ratelimits": [
+      { "name": "POSTCARDS", "namespace_id": "2611", "simple": { "limit": 3, "period": 60 } },
+      { "name": "MAILBAG", "namespace_id": "2612", "simple": { "limit": 10, "period": 60 } }
+    ]
   }
 }
