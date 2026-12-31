@@ -65,7 +65,9 @@ All in `src/world/raceway/`.
 
 `track.js`, `sim.js` and `rivals.js` do not use Three.js, so they also run in the tests and on the server.
 
-If you change the course or the physics, change `COURSE` in `track.js`. Old runs will no longer replay to the same time.
+The leaderboard's server side is in `worker/`: `board.js` has the rules, `api.js` answers `/api/race`, `names.js` filters names and `index.js` runs them on Cloudflare. `scripts/localBoard.mjs` runs the same rules in development and in the tests.
+
+If you change the course or the physics, change `COURSE` in `track.js`. Old runs will no longer replay to the same time. The leaderboard starts fresh as well.
 
 ## Drawing speed
 

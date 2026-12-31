@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { encode, decode, replay, MAX_RUN } from "../src/world/raceway/sim.js";
 import { RIVALS, soloRun } from "../src/world/raceway/rivals.js";
 import { rows, standing } from "../src/world/raceway/board.js";
-import { respond } from "../worker/api.js";
+import { respond, household } from "../worker/api.js";
 import { decent } from "../worker/names.js";
 import { localBoard } from "../scripts/localBoard.mjs";
 
@@ -93,6 +93,14 @@ test("one address, and everybody together, can only post so often",async()=>{
   assert.deepEqual(await said(post(board,junk,{ip:"1.1.1.1"})),[400,"run"]);
   for(let i=0;i<59;i++) await post(board,junk);
   assert.deepEqual(await said(post(board,junk)),[429,"busy"]);
+});
+
+test("a whole IPv6 block counts as one address",()=>{
+  assert.equal(household("2001:db8:1:2:3:4:5:6"),household("2001:0db8:0001:0002::9"));
+  assert.notEqual(household("2001:db8:1:2::9"),household("2001:db8:1:3::9"));
+  assert.equal(household("2001:db8::1"),"2001:db8:0:0");
+  assert.equal(household("203.0.113.7"),"203.0.113.7");
+  assert.equal(household(null),"");
 });
 
 test("a board that breaks says so and gives nothing away",async()=>{

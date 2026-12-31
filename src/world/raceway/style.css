@@ -65,9 +65,9 @@
 .race kbd{font:700 italic 15px Kanit,sans-serif;padding:3px 10px;background:#fff;color:var(--ink);transform:skewX(-10deg)}
 .race-board{background:var(--plate);padding:18px 20px 16px;align-self:end}
 .race-board h3{font-size:21px;font-weight:800;font-style:italic;margin-bottom:8px}
-.race-board ol{list-style:none;counter-reset:n}
-.race-board li{counter-increment:n;display:flex;align-items:baseline;gap:10px;padding:5px 0;font-size:17px}
-.race-board li::before{content:counter(n);width:1.4em;font-weight:800;font-style:italic;color:var(--kart,var(--sky))}
+.race-board ol{list-style:none}
+.race-board li{display:flex;align-items:baseline;gap:10px;padding:5px 0;font-size:17px}
+.race-board li::before{content:attr(value);min-width:1.4em;font-weight:800;font-style:italic;color:var(--kart,var(--sky))}
 .race-board li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .race-board li b{font-weight:700}
 .race-board li.mine{background:var(--volt);color:var(--ink);margin:0 -10px;padding:5px 10px}.race-board li.mine::before{color:inherit}
@@ -84,7 +84,7 @@
 .race-result label{font-size:15px;display:grid;gap:4px}
 .race-result input{font:600 18px Kanit,sans-serif;padding:8px 12px;width:200px;border:0;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
 .race-result form button{padding:8px 18px;font-size:18px;font-weight:700;background:var(--sky);color:var(--ink)}.race-result form button:disabled{opacity:.5}
-.race-note{min-height:1.5em;margin-top:8px!important;font-size:16px}
+.race-note{text-wrap:balance;min-height:1.5em;margin-top:8px!important;font-size:16px}
 .race-next{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;margin-top:8px}
 
 .race-load{position:absolute;inset:0;z-index:6;background:radial-gradient(ellipse at 50% 42%,#4a218f,#1a0c40 58%,#0d0624);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;transition:opacity .6s}
@@ -116,6 +116,7 @@
   .race-start{grid-template-columns:1fr;align-content:end;background:linear-gradient(0deg,rgba(19,10,46,.92) 30%,transparent)}
   .race-start .race-board{display:none}
   .race-result{grid-template-columns:1fr;align-content:start}
+  .race[data-phase=finish] .race-tools{background:var(--plate)}
   .race-final{font-size:92px}
   .race-map{width:112px;top:50px}
   .race-keys{font-size:15px}

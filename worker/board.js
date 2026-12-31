@@ -32,7 +32,7 @@ export class Board{
     return {name:me.name,time:me.time,rank:n+1,ahead};
   }
 
-  // Kept in memory only: no address is ever written down.
+  // Kept in memory for a minute. The board never stores an address.
   crowded(from){
     const now=this.now();this.posts=this.posts.filter(p=>now-p.at<MINUTE);
     if(this.posts.length>=TOGETHER || this.posts.filter(p=>p.from===from).length>=EACH) return true;

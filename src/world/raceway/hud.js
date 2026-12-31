@@ -55,7 +55,7 @@ export function createHud(on){
   let callTimer=0,sectionTimer=0,rank=0;
   root.addEventListener("click",e=>{const b=e.target.closest("[data-do]");if(!b) return;on[b.dataset.do]();if(root.dataset.phase==="race"&&$(".race-pause").hidden) b.blur();}); // or the next hop would press it again
   el.form.onsubmit=e=>{e.preventDefault();on.submit(el.form.elements.name.value);};
-  const list=(node,rows)=>node.replaceChildren(...rows.map(({name,value,color,mine,place})=>{const li=document.createElement("li"),n=document.createElement("span"),t=document.createElement("b");n.textContent=name;t.textContent=value;if(color) li.style.setProperty("--kart",color);li.append(n,t);li.classList.toggle("mine",!!mine);if(place) li.value=place;return li;}));
+  const list=(node,rows)=>node.replaceChildren(...rows.map(({name,value,color,mine,place},i)=>{const li=document.createElement("li"),n=document.createElement("span"),t=document.createElement("b");n.textContent=name;t.textContent=value;if(color) li.style.setProperty("--kart",color);li.append(n,t);li.classList.toggle("mine",!!mine);li.value=place??i+1;return li;}));
   return {
     root,steer:$(".race-steer"),boost:$(".race-boost"),drift:$(".race-drift"),
     phase(name){root.dataset.phase=name;$(".race-start").hidden=name!=="menu";$(".race-result").hidden=name!=="finish";if(name==="menu"||name==="finish") $(name==="menu"?".race-start .race-go":".race-result .race-go").focus({preventScroll:true});},

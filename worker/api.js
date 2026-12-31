@@ -21,6 +21,13 @@ async function read(request){
     out+=text.decode(value,{stream:true});
   }
 }
+// One household gets a whole block of IPv6 addresses, so the block counts as one.
+export function household(address){
+  if(!address?.includes(":")) return address||"";
+  const [head,tail]=address.split("::"), left=head?head.split(":"):[], right=tail?tail.split(":"):[];
+  if(tail!==undefined) while(left.length+right.length<8) left.push("0");
+  return [...left,...right].slice(0,4).map(part=>parseInt(part,16).toString(16)).join(":");
+}
 const down=error=>console.error(JSON.stringify({message:"leaderboard failed",error:error instanceof Error?error.message:String(error)}));
 
 export async function respond(request,board){
@@ -36,7 +43,7 @@ export async function respond(request,board){
   const player=await fingerprint(data?.player);
   if(!player) return refuse(400,"request");
   try{
-    const {status,body}=await board.post({player,name:data.name,run:data.run,from:request.headers.get("CF-Connecting-IP")??""});
+    const {status,body}=await board.post({player,name:data.name,run:data.run,from:household(request.headers.get("CF-Connecting-IP"))});
     return json(body,status);
   }catch(error){down(error);return refuse(503,"down");}
 }

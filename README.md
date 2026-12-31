@@ -4,7 +4,7 @@
 
 Built with Three.js, Vite, a lot of AI help, and too many late nights.
 
-**Live:** hosted on **Cloudflare Pages** (custom domain connected from Squarespace).  
+**Live:** hosted on **Cloudflare Workers** (custom domain connected from Squarespace).  
 **Play locally:** `npm install` → `npm run dev`
 
 <p align="center">
@@ -125,20 +125,34 @@ Press **5** on the island and drive through the gate, or append `?race` to the s
 
 The course is described in [docs/stormbreak-speedway.md](docs/stormbreak-speedway.md). Run `node --test tests/raceway.test.mjs` to check that every lap can be finished.
 
-#### Leaderboard on Cloudflare Pages
+#### Leaderboard
 
-`functions/api/race.js` replays each submitted run on the server and saves the time it works out itself. A browser cannot send in a made-up time. It cannot tell a person from a program that plays well.
+Finish a race, type a name and press **Post time**. Everyone gets one row, with their best time. The menu and the results show the fastest races and your own place, and so does the board beside the gate on the island. Names and times are public. There are no accounts, so two people can use the same name.
 
-1. Create a D1 database in the Cloudflare dashboard. The table is created on first use.
-2. In the Pages project, add a D1 binding named `RACE_DB` that points to it.
-3. Set a rate limit for POST requests to `/api/race`.
-4. Redeploy. A GET to `/api/race` should return `"ready":true`.
+- **Times are worked out on the server.** The browser sends the recorded driving, and the server drives the race again to time it. A made-up time can't be posted. A program that plays well can't be told from a person.
+- **What is stored:** the name, the time, the recorded driving and when it was posted. Your row belongs to a random id kept in your browser, and only a fingerprint of that id is stored. Clear the browser's data and you start a new row.
+- **Refused:** rude names, someone else's exact race, and more than six posts a minute from one address or sixty from everybody.
+- **A new course starts a new board,** because the board is named after `COURSE` in `track.js`.
 
-Until then the race works and shows best times from the device. `npm run dev` keeps a local board in `node_modules/.race-board.sqlite`.
+It runs on Cloudflare as a [Durable Object](https://developers.cloudflare.com/durable-objects/), set up by `wrangler.jsonc`, with nothing to create by hand. Merging to `main` puts it live. Every other branch gets a test site with its own empty board. If the board can't be reached, the race still works and shows the best time on your device.
+
+**To remove an entry,** open **Durable Objects** in the Cloudflare dashboard and pick the namespace ending in `RaceBoard` (the one with a branch name in it is that branch's test board). Select **Data Studio**, enter the name `stormbreak-3`, and run one of these:
+
+```sql
+-- Take it off, but let them post again
+DELETE FROM racers WHERE name = 'Some name';
+
+-- Take it off and stop that browser from posting again
+UPDATE racers SET hidden = 1 WHERE name = 'Some name';
+```
+
+Two people can share a name, so look first with `SELECT player, name, time FROM racers WHERE name = 'Some name'` and use `player` if there is more than one.
+
+`npm run dev` keeps a local board in `node_modules/.race-board.sqlite`. Run `node --test tests/board.test.mjs` to check the rules.
 
 #### Adding online races later
 
-Every opponent is the same kart object, advanced by one input per tick. A live opponent would get those inputs over a WebSocket, for example through a Durable Object, instead of from `pilot()`. Online play is not built yet.
+Every opponent is the same kart object, advanced by one input per tick. A live opponent would get those inputs over a WebSocket through another Durable Object, instead of from `pilot()`. Online play is not built yet.
 
 ### Godstorm
 
@@ -285,7 +299,7 @@ Upgrade older assets, tighten collisions, and keep the island feeling handmade.
 - **Three.js** + Vite
 - Vanilla ES modules (`src/main.js`, `src/world/*`)
 - GLB / FBX props under `public/`
-- Deploy: **Cloudflare Pages** (`npm run build` → `dist`)
+- Deploy: **Cloudflare Workers** (`npm run build` → `dist`)
 - Playlist files live in `public/music/`
 
 ```bash

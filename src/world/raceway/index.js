@@ -42,7 +42,7 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
   let world=null,karts=null,spirit=null,tags=null,spray=null,ribbon=null,rush=null,building=null;
 
   let active=false,phase="load",paused=false,visit=0,carry=0,inputs=[];
-  let me=racer(),pack=null,auto=null,ghost=null,best=null,friend=null,board=null,result=null,posted=false;
+  let me=racer(),pack=null,auto=null,ghost=null,best=null,friend=null,board=null,result=null,posted=false,posts=0;
   let area=-1,place=8,round=0,cut=true,hold=0,cheer=.3,hurt=0,fade=0,gapNote="",gapTime=0;
   const old=crew.map(()=>({})), pose=crew.map(()=>({})), ghostOld={}, ghostPose={}, focus=new T.Vector3(), a=new T.Vector3(), b=new T.Vector3(), f=makeFrame();
   const keys=new Set(), touches=new Map(); let touchBoost=false,touchDrift=false,manual=false;
@@ -172,17 +172,19 @@ export function createRaceway({renderer,music,clearKeys,follow,onLeave}){
     if(!reduced.matches) for(let i=0;i<9;i++) setTimeout(()=>{if(!active||phase!=="finish") return;frame(ROADS[0],(30+Math.random()*60),f);onRoad(f,(Math.random()-.5)*60,24+Math.random()*22,a);const c=[GLOW.gold,GLOW.cyan,GLOW.rose,GLOW.violet][i%4];spray.burst(a,c,46,26,{size:.5,life:1.5,fall:9,glow:3});spray.burst(a,"#ffffff",12,12,{size:1.1,life:.8,as:"star",glow:2});},200+i*330);
   }
   // Null means no board answered, and then the last one it gave still stands.
-  async function refresh(){const latest=await fetchBoard();if(latest) board=latest;return latest;}
+  // An answer from before your own post landed is out of date.
+  async function refresh(){const before=posts,latest=await fetchBoard();if(!latest||before!==posts) return null;return board=latest;}
   function standings(){
-    if(board) return hud.standings(tableRows(board),{title:"Fastest races",note:board.top.length?standing(board):"Nobody has posted a time yet. Be the first."});
+    if(board) return hud.standings(tableRows(board),{title:"Fastest races",note:board.top.length?(posted&&phase==="finish"?"":standing(board)):"Nobody has posted a time yet. Be the first."});
     hud.standings(best?[{name:"Your best",time:best.time}]:[],{title:"On this device",note:best?"":"Finish a race to set a time."});
   }
   async function submit(name){
     if(!result||posted) return;
     saveName(name);hud.busy();const id=visit,sent=result.run,answer=await submitRun(name,sent);
-    if(id!==visit||result?.run!==sent) return;
     // A saved time comes with the new standings, and so does one that didn't beat your own.
-    if(answer.top){posted=true;board={...board,...answer};hud.note(answer.saved?`Posted. ${standing(answer)}`:slower(answer),true);standings();}
+    if(answer.top){posts++;board={...board,...answer};}
+    if(id!==visit||result?.run!==sent) return;
+    if(answer.top){posted=true;hud.note(answer.saved?`Posted. ${standing(answer)}`:slower(answer),true);standings();}
     else hud.note(REFUSED[answer.reason]||"The board didn't answer. Your run is safe, so try again.");
   }
   async function share(){
