@@ -1,6 +1,7 @@
 import * as T from "three";
 import { shared } from "./shading.js";
-import { carvedMaterial, makeZeus, makeTitan, cloudGate } from "./godstorm/sculpt.js";
+import { carvedMaterial, makeZeus, cloudGate } from "./godstorm/sculpt.js";
+import { makeTitan } from "./godstorm/titans.js";
 import { LINES, stormAudio } from "./godstorm/audio.js";
 import { lightning, stormEffects } from "./godstorm/effects.js";
 import { AID, GATE, CROSSING, DASH_WAIT, HEARTS, REST, ROAR, SMITE, createBattle, inCloud, rank } from "./godstorm/battle.js";
@@ -84,6 +85,7 @@ function interfaceLayer() {
 
 export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mobile,clearKeys}) {
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+  const thumbs=window.matchMedia("(pointer: coarse)");
   const gate=new T.Group(), stage=new T.Group();
   world.add(gate);
   world.parent.add(stage);
@@ -544,7 +546,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
     ability(ui.ult,battle.storm/100,idle || !battle.ultReady);
     ui.dive.classList.toggle("urge",t.open>0 && !battle.diveWait);
     const next=warning(battle.shots,p);
-    const text=done || battle.falling?"":!battle.started && !battle.round?"Fly with WASD, hold click to throw bolts":
+    const text=done || battle.falling?"":!battle.started && !battle.round?thumbs.matches?"Steer with the pad, hold anywhere to throw":"Fly with WASD, hold click to throw bolts":
       signalTime>0 && signal?signal:battle.attack?.kind==="ultimate"?"":t.open>0?"Hit the glowing core!":t.roar>0?"":next?next.text:"";
     put(ui.warning,text);
     ui.warning.classList.toggle("danger",!!next?.danger && !t.open);

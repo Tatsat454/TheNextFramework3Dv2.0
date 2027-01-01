@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as T from "three";
 import { createBattle, rank, GATE, inCloud, REVEAL, FALL, HEARTS, AID, ROAR, WIND, DASH_WAIT, REFUND } from "../src/world/godstorm/battle.js";
-import { makeTitan, makeZeus, carvedMaterial } from "../src/world/godstorm/sculpt.js";
+import { makeZeus, carvedMaterial } from "../src/world/godstorm/sculpt.js";
+import { makeTitan } from "../src/world/godstorm/titans.js";
 import { createDirector, performancePose, pickThrow } from "../src/world/godstorm/director.js";
 import { createTerrain } from "../src/world/terrain.js";
 import { createVehicle } from "../src/world/vehicle.js";
@@ -437,6 +438,30 @@ test("wide and portrait chase cameras keep the core in range from anywhere on th
   }
 });
 
+test("a stunned Titan never hides its own core, whatever height Zeus is at",()=>{
+  for(const round of [0,1,2]) for(const y of [FLOOR,25,CEILING]) {
+    const {b,t,p}=duel(round),scene=new T.Group();
+    const actor=makeTitan(scene,t,b.selected),camera=new T.PerspectiveCamera(52,16/9,.5,2400);
+    const director=createDirector(camera,realmHeight);
+    p.y=y;
+    for(let i=0;i<90;i++) {
+      t.open=OPEN/2;
+      frame(b,1);
+      director.frame(b,i?1/60:0,i/60,false);
+    }
+    for(const time of [0,.8,1.6]) {
+      actor.pose(time,t,null,p);
+      scene.updateMatrixWorld(true);
+      const core=actor.core.getWorldPosition(new T.Vector3());
+      const ray=new T.Raycaster();
+      ray.set(camera.position,core.clone().sub(camera.position).normalize());
+      ray.camera=camera;
+      const hit=ray.intersectObject(actor.root,true).find(h=>h.object.isMesh);
+      assert.ok(!hit || hit.point.distanceTo(core)<t.size*1.2,`${t.name} covers the core from ${y}`);
+    }
+  }
+});
+
 test("prompts name the nearest attack and point at the safe ring",()=>{
   const {b,p}=duel(1);
   assert.equal(warning([],p),null);
@@ -470,15 +495,23 @@ test("Zeus and three Titans use finite arm pivots and bounded merged geometry",(
     scene.updateMatrixWorld();
     assert.ok(hero.hand.getWorldPosition(new T.Vector3()).toArray().every(Number.isFinite));
   }
-  let calls=0,faces=0;
-  scene.traverse(o=>{
-    if(!o.isMesh) return;
-    calls++;
-    faces+=(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3;
-    o.geometry.computeBoundingSphere();
-    assert.ok(Number.isFinite(o.geometry.boundingSphere.radius));
-  });
-  assert.ok(calls<=28 && faces<18000);
+  const cost=root=>{
+    let calls=0,faces=0;
+    root.traverse(o=>{
+      if(!o.isMesh) return;
+      calls++;
+      faces+=(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3;
+      o.geometry.computeBoundingSphere();
+      assert.ok(Number.isFinite(o.geometry.boundingSphere.radius));
+    });
+    return {calls,faces};
+  };
+  // Only one Titan is ever on screen with Zeus.
+  const zeus=cost(hero.root);
+  for(const model of models) {
+    const titan=cost(model.root);
+    assert.ok(zeus.calls+titan.calls<=24 && zeus.faces+titan.faces<17000);
+  }
 });
 
 test("audio defaults to quiet when the island is muted and follows pause",()=>{
