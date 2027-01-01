@@ -1,6 +1,7 @@
 import * as T from "three";
 import { assembly, halo } from "../observatory/surfaces.js";
 import { mulberry32 } from "../noise.js";
+import { beamAngle, OPEN } from "./patterns.js";
 
 const v=(...p)=>new T.Vector3(...p);
 const ivory="#fffaf1", white="#f4f1ed", shade="#b3b3cd", gold="#f5b438", amber="#a96723";
@@ -311,10 +312,22 @@ export function makeTitan(parent,definition,index) {
   mat.uniforms.element.value.set(color);
   const smooth=T.MathUtils.smoothstep;
   const atlas=index===1,rime=index===2,cinder=index===0;
-  return {root,core,fist,pose(t,actor,shot,player,entrance=0) {
+  // Attacks overlap, so the next wind-up can start part-way through the last
+  // follow-through. Ease the joints between them instead of cutting.
+  const joints=[torso.root,...arms].map(node=>({node,from:new T.Quaternion()}));
+  let posed=false,yaw=0;
+  function settle(dt) {
+    const k=posed && dt>0?1-Math.exp(-17*dt):1,gap=root.rotation.y-yaw;
+    yaw+=Math.atan2(Math.sin(gap),Math.cos(gap))*k;
+    root.rotation.y=yaw;
+    for(const {node,from} of joints) from.copy(node.quaternion.copy(from.slerp(node.quaternion,k)));
+    posed=true;
+  }
+  return {root,core,fist,settle,pose(t,actor,shot,player,entrance=0) {
     const f=actor.fall,alive=actor.hp>0;
     root.visible=f<1;
     const attack=shot?.from===actor?shot:null;
+    const beam=attack?.shape==="beam";
     const retreat=actor.rebound;
     const path=attack?.kind==="rush"?attack:retreat?.shot;
     const u=attack?attack.age/attack.tell:0;
@@ -327,9 +340,9 @@ export function makeTitan(parent,definition,index) {
     root.position.z=z+(path?.dz||0)*reach;
     if(player && alive) {
       const mark=attack||retreat?.shot||player;
-      const locked=Math.atan2(mark.x-x,mark.z-z);
+      const locked=beam?beamAngle(attack):Math.atan2(mark.x-x,mark.z-z);
       const delta=Math.atan2(player.x-x,player.z-z)-locked;
-      const turn=path?retreat?1-rush:0:smooth(flight,.42,1);
+      const turn=beam?0:path?retreat?1-rush:0:smooth(flight,.42,1);
       root.rotation.y=locked+turn*Math.atan2(Math.sin(delta),Math.cos(delta));
     }
 
@@ -338,14 +351,14 @@ export function makeTitan(parent,definition,index) {
     // begins with the feet planted and the last follow-through finished.
     const kind=attack?.kind;
     const boulder=kind==="boulder",slam=kind==="quake"||kind==="fist"||kind==="eruption";
-    const sweep=kind==="ice",trap=kind==="blizzard";
+    const sweep=kind==="ice"||attack?.shape==="swarm",trap=kind==="blizzard"||beam||attack?.shape==="refuge";
     const scoop=boulder?smooth(u,0,.3)*(1-smooth(u,.32,.68)):0;
     const drive=smooth(u,slam?.73:.78,1);
     const wind=smooth(u,boulder?.28:0,.7)*(1-drive);
-    const cast=drive*(1-smooth(flight,slam?.19:.09,.79));
+    const cast=drive*(1-smooth(flight,beam?.86:slam?.19:.09,beam?1:.79));
     const follow=Math.sin(Math.PI*smooth(flight,0,.48));
-    const dazed=smooth(actor.open,0,.32)*(1-smooth(actor.open,3.42,3.7));
-    const recoil=.31*smooth(actor.hit,0,.19)*(1-smooth(actor.hit,.19,.25));
+    const dazed=smooth(actor.open,0,.32)*(1-smooth(actor.open,OPEN-.28,OPEN));
+    const recoil=.34*(actor.force??1)*smooth(actor.hit,0,.19)*(1-smooth(actor.hit,.19,.25));
     const breathe=alive?Math.sin(t*1.9+index):0;
     // Match the three rupture cues. Atlas buckles and strikes the floor,
     // Rime locks up and shears apart, Cinder implodes before venting.
@@ -372,11 +385,11 @@ export function makeTitan(parent,definition,index) {
       .32*kneel+.78*crash-.21*rebound-.42*lock+.56*pressure-1.17*rupture,
       .054*breathe+twist-.35*recoil+(cinder?-.51:rime?.24:0)*entrance+.91*shatter,
       (boulder?-.22*scoop+.17*wind-.17*cast:0)+.06*crash-.27*pressure+.62*shatter);
-    mat.uniforms.flare.value=Math.pow(actor.hit*4,2)*.42+.08*wind+.36*pressure+.17*breakaway;
+    mat.uniforms.flare.value=Math.pow(actor.hit*4,2)*(.05+.4*(actor.force??1))+.08*wind+.36*pressure+.17*breakaway;
     // Persistent fissures make a wounded Titan readable without a meter.
-    const wounds=alive?(1-actor.hp/actor.max)*.24:0;
-    mat.uniforms.fracture.value=Math.min(1,wounds+(atlas?.55:1)*smooth(f,0,atlas?.59:.36)+wind*.23+cast*.16);
-    const spread=alive?smooth(actor.open,0,.2)*(1-smooth(actor.open,3.46,3.7)):1;
+    const wounds=alive?(1-actor.hp/actor.max)*.2+(actor.rage?.1+.05*Math.sin(t*5):0):0;
+    mat.uniforms.fracture.value=Math.min(1,wounds+(atlas?.55:1)*smooth(f,0,atlas?.59:.36)+wind*.14+cast*.1);
+    const spread=alive?smooth(actor.open,0,.2)*(1-smooth(actor.open,OPEN-.24,OPEN)):1;
     plates.forEach((plate,i)=>{
       const side=i?1:-1,split=spread;
       plate.position.set(side*(.88+split*2.36+breakaway*12),3.72-.53*split+side*breakaway*6,4.08-.9*split+breakaway*8);

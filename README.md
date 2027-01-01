@@ -163,16 +163,27 @@ Switch to the UFO with **V**, rise with **Space** and fly west from the central 
 
 The cloud takes Zeus through three dimensions. Fight Atlas in the Gilded Heights, Rime on the Aurora Shelf, then Cinder in the Ember Caldera. Atlas waits for your first move. Press **Enter** to skip cinematics and realm transitions. Reduced motion skips them automatically.
 
-- **WASD** or the arrow keys fly relative to the locked Titan. Zeus climbs on approach and settles level with the exposed core automatically. On touch, steer with the directional pad.
-- Double-click or double-tap the scene, press **E**, or tap **Dash**. Hold a direction to steer. Against a wave or volley, a dash automatically carries Zeus over or under it, even while strafing. Dash from danger in the last 0.22 seconds before impact for a perfect dodge and brief slow motion.
-- Aim with the mouse or drag on the scene. Click or tap for a quick bolt, or hold until the reticle fills and release for a charged throw. **Space** also throws at the reticle. Dodge the marked attack to open the attacking Titan’s chest. Release at the glowing core before the plates close. A charged hit does five damage and a quick bolt does three.
-- Press **F** or tap **Dive** to rush the locked Titan, strike an open core for three damage and rebound. You can keep aiming while steering.
-- Atlas digs up boulders and sends shockwaves across your altitude. Cinder fires lava volleys and eruptions. Rime casts ice spears and frost prisons. Dash through a wave or volley and fly sideways to leave a column or charge lane. The rings turn green when you are clear.
-- At half health or less, dodge both attacks in a row. Watch for Atlas’s stone fist and Cinder’s flame rush. The core opens for 3.7 seconds after the last dodge.
-- Atlas frees Pip, a tiny storm cloud. Once per remaining dimension, press **U** or **Stormcall** while the core is open for six damage. After Rime, the same attack also restores one missing heart.
-- Win with at least one heart left. Defeating Cinder crowns Pip, who then follows the UFO on the island. The fastest victory and companion unlock are saved on this device when storage is available.
+| Move | Keyboard and mouse | Touch |
+|---|---|---|
+| Fly around the Titan, up and down | **WASD** or arrows | Directional pad |
+| Throw lightning | Hold click or **Space**, aim with the mouse | Hold and drag on the scene |
+| Dash | **E**, **Shift** or right click | **Dash** |
+| Dive | **F** | **Dive** |
+| Stormcall | **Q** or **U** | **Stormcall** |
 
-**P** pauses or resumes, **R** replays after a result and **Esc** returns to the UFO. The sound toggle controls synthesized combat effects. The direct preview opens quietly.
+- **Break them open.** Every hit does damage and fills the stagger bar. When it is full the Titan reels, its attacks are cancelled and the core opens for 4.8 seconds. Aim at the glowing core, and dive into it for the biggest single hit.
+- **Dodge.** Danger zones are painted in the air around the Titan. They follow you, then lock, then land. Fly out of them, or dash straight through: nothing can hurt you for the first third of a second. Dash in the last 0.3 seconds for a perfect dodge, which slows time, overcharges your bolts and is ready again almost at once.
+- **Keep changing direction.** Some attacks are aimed at where you are heading. Turn back and they miss.
+- **Hit things back.** Shoot Atlas's boulders in flight to send them home. Shoot Rime's wisps and Cinder's embers out of the air.
+- **Get inside the ring** for Absolute Zero and Supernova. The prompt points the way.
+- At half health each Titan roars, and its attacks become faster and overlap.
+- You have five hearts and win back two after each of the first two Titans. Atlas also frees Pip, a tiny storm cloud who charges Stormcall as you fight. After Rime, Stormcall restores a heart too.
+- A defeat restarts the same Titan, not the whole run. The clock keeps going, and Olympus lends you an extra heart and stronger bolts.
+- The result screen ranks the run from C to S. Defeating Cinder crowns Pip, who then follows the UFO on the island. The fastest victory and companion unlock are saved on this device when storage is available.
+
+**P** pauses or resumes, **R** retries after a result and **Esc** returns to the UFO. The fight has its own music, voices and effects, made with [Higgsfield](https://higgsfield.ai). They download only once you enter, and the island's music pauses until you leave. If the island is muted the fight starts muted too, with its own sound button. The `?godstorm=fight` link starts with sound on after your first press.
+
+Attacks and their timing are data in `src/world/godstorm/patterns.js`, and the rules are in `battle.js`. Run `node --test tests/godstorm.test.mjs` to check that every attack can be dodged and that simulated beginners and experts both finish.
 
 </details>
 

@@ -52,23 +52,28 @@ export function lightning(parent, color=gold, width=.16) {
 }
 
 export function stormEffects(parent,weapon) {
-  const missile=weapon.clone();
-  const normal=new T.Vector3(0,0,1),direction=normal.clone(),source=new T.Vector3(),destination=new T.Vector3();
+  const normal=new T.Vector3(0,0,1),facing=normal.clone();
+  // Bolts overlap when Zeus throws fast, so each one in the air owns a slot.
+  const missiles=Array.from({length:6},()=>{
+    const mesh=weapon.clone();
+    mesh.visible=false;
+    parent.add(mesh);
+    return {mesh,bolt:null,source:new T.Vector3(),target:new T.Vector3(),direction:normal.clone(),trail:lightning(parent,gold,.143)};
+  });
   const ring=new T.Mesh(new T.RingGeometry(.91,1,60),new T.MeshBasicMaterial({
     color:"#ffe494",side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending
   }));
-  parent.add(missile,ring);
-  const beam=lightning(parent,gold,.143);
+  parent.add(ring);
   const channel=lightning(parent,"#ffbf52",.17);
   const fork=lightning(parent,"#998fff",.117);
   const sky=lightning(parent,"#9887ff",.221);
   const flash=halo(parent,0,0,0,15,"#ffae37",.9);
   const rng=mulberry32(7127);
-  const shards=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial(),96);
+  const shards=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial(),220);
   shards.frustumCulled=false;
   parent.add(shards);
   const scratch=new T.Object3D();
-  const fragments=Array.from({length:96},()=>({p:new T.Vector3(),v:new T.Vector3(),life:0}));
+  const fragments=Array.from({length:220},()=>({p:new T.Vector3(),v:new T.Vector3(),life:0}));
   let idx=0;
   function burst(p,color,n=22,element="") {
     for(let i=0;i<n;i++) {
@@ -114,9 +119,10 @@ export function stormEffects(parent,weapon) {
     burst,
     reset(){
       boltTime=0;
-      missile.visible=ring.visible=false;
+      ring.visible=false;
+      for(const m of missiles) { m.bolt=null;m.mesh.visible=m.trail.root.visible=false; }
       fragments.forEach(f=>f.life=0);
-      beam.root.visible=fork.root.visible=sky.root.visible=flash.visible=false;
+      fork.root.visible=sky.root.visible=flash.visible=false;
     },
     cast(p,force=1) {
       strike.copy(p);
@@ -124,7 +130,7 @@ export function stormEffects(parent,weapon) {
       boltTime=.34;
       serial++;
       ring.position.copy(strike);
-      burst(p,"#ffd350",force>1?32:17);
+      burst(p,"#ffd350",force>1?32:force<.8?6:14);
     },
     gather(hand,strength,t) {
       channel.root.visible=strength>0;
@@ -135,18 +141,21 @@ export function stormEffects(parent,weapon) {
         channel.draw(origin,hand,Math.floor(t*14),strength);
       }
     },
-    launch(hand,point,charge) {
-      source.copy(hand);
-      destination.copy(point);
-      direction.subVectors(destination,source).normalize();
+    launch(bolt,hand,point,charge) {
+      const m=missiles.find(a=>!a.bolt)||missiles.reduce((a,c)=>a.bolt.age>c.bolt.age?a:c);
+      m.bolt=bolt;
+      m.source.copy(hand);
+      m.target.copy(point);
+      m.direction.subVectors(m.target,m.source).normalize();
+      facing.copy(m.direction);
       // The held bolt is scaled to zero at release. Read the hand's orientation
       // and local grip separately to avoid decomposing a singular world matrix.
-      weapon.parent.getWorldQuaternion(missile.quaternion);
-      missile.quaternion.multiply(weapon.quaternion);
-      missile.scale.setScalar(1.43+charge*.84);
-      burst(hand,"#fff195",8);
+      weapon.parent.getWorldQuaternion(m.mesh.quaternion);
+      m.mesh.quaternion.multiply(weapon.quaternion);
+      m.mesh.scale.setScalar(1.3+charge*.84);
+      burst(hand,"#fff195",3);
     },
-    update(dt,t,progress,reduced,clear,dash,player){
+    update(dt,t,bolts,reduced,clear,dash,player){
       wake.visible=!!dash && !reduced;
       if(wake.visible) {
         if(dash!==lastDash) tail.copy(player);
@@ -160,26 +169,31 @@ export function stormEffects(parent,weapon) {
           const theta=i*Math.PI/3;
           m.position.set(Math.sin(theta)*2.43,0,Math.cos(theta)*2.43);
           m.scale.y=length*(.72+.24*(i%2));
-          m.material.opacity=(dash.perfect?1:.73)*Math.min(1,(.31-dash.age)*12);
+          m.material.opacity=(dash.perfect?1:.73)*Math.max(0,Math.min(1,(.34-dash.age)*12));
         });
       }
       lastDash=dash;
       boltTime-=dt;
       const seed=serial*477+(reduced?0:Math.floor(t*18));
-      missile.visible=beam.root.visible=progress>=0 && progress<1;
-      if(missile.visible) {
-        missile.position.lerpVectors(source,destination,progress);
-        const tail=Math.min(15,source.distanceTo(missile.position));
-        origin.copy(missile.position).addScaledVector(direction,-tail);
-        beam.draw(origin,missile.position,seed,.73);
-      }
+      missiles.forEach((m,i)=>{
+        const u=m.bolt?m.bolt.age/m.bolt.travel:1;
+        if(u>=1 || !bolts.includes(m.bolt)) m.bolt=null;
+        m.mesh.visible=m.trail.root.visible=!!m.bolt;
+        if(!m.bolt) return;
+        // Follow a moving orb, so the bolt always meets what it was thrown at.
+        if(m.bolt.shot?.shape==="orb") m.target.set(m.bolt.shot.x,m.bolt.shot.y,m.bolt.shot.z);
+        m.mesh.position.lerpVectors(m.source,m.target,Math.max(0,u));
+        const tail=Math.min(15,m.source.distanceTo(m.mesh.position));
+        origin.copy(m.mesh.position).addScaledVector(m.direction,-tail);
+        m.trail.draw(origin,m.mesh.position,seed+i*31,m.bolt.strong?1:.73);
+      });
       ring.visible=flash.visible=fork.root.visible=boltTime>0;
       if(boltTime>0) {
         const a=Math.min(1,boltTime*4);
         fork.draw(forkStart.copy(strike).addScaledVector(axis,18*power),strike,seed+102,a*.89);
         ring.scale.setScalar((1-boltTime/.34)*10*power);
         ring.material.opacity=a*.81;
-        ring.quaternion.setFromUnitVectors(normal,direction);
+        ring.quaternion.setFromUnitVectors(normal,facing);
         flash.position.copy(strike);
         flash.scale.setScalar(power*19);
         flash.material.opacity=a*.93;

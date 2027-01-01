@@ -67,7 +67,7 @@ export function createCompanion(stage) {
     }
     pip.root.quaternion.copy(camera.quaternion);
     pip.root.rotateZ(.13*Math.sin(t*3));
-    pip.root.scale.setScalar(summon?1.64:b.ultReady?1.04:.75);
+    pip.root.scale.setScalar(summon?1.64:b.ultReady?1.04+.07*Math.sin(t*6):.62+.0022*b.storm);
     pip.pose(t,final && b.finish>=SMITE,b.ultReady||summon);
     forks.forEach((f,i)=>{
       f.root.visible=summon && age>.43 && age<1.08 && i<=(final?2:b.round);

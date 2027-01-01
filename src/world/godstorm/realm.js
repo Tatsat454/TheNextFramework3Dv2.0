@@ -12,12 +12,12 @@ export function realmHeight(x,z) {
 function firmament() {
   const material=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
-    uniforms:{time:{value:0},clearSky:{value:0},realm:{value:1}},
+    uniforms:{time:{value:0},clearSky:{value:0},realm:{value:1},rage:{value:0}},
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`
       varying vec3 ray;
-      uniform float time,clearSky,realm;
+      uniform float time,clearSky,realm,rage;
       float hash(vec2 v){return fract(sin(dot(v,vec2(43.31,73.74)))*31627.17);}
       float noise(vec2 p){
         vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -58,6 +58,10 @@ function firmament() {
           col=mix(col,vec3(.034,.015,.072),1.-smoothstep(.124,.132,r));
           col+=vec3(1.,.66,.29)*.72*(1.-smoothstep(.0005,.0018,abs(r-.17)));
         }
+        // The second phase bruises the sky and makes the clouds churn.
+        float churn=noise(q*1.7+vec2(time*.7,-time*.31));
+        vec3 bruise=realm<.5?vec3(1.5,.42,.2):realm>1.5?vec3(.5,.75,1.6):vec3(1.25,.5,.72);
+        col=mix(col,col*bruise*(.35+1.25*churn)+bruise*.1*pow(churn,4.),rage*.8);
         // Daybreak opens from the horizon and catches the cloud edges.
         float haze=smoothstep(.39,.62,n-d.y*.43);
         vec3 dawn=mix(vec3(1.,.54,.22),vec3(.06,.31,.76),smoothstep(-.26,.62,d.y));
@@ -208,11 +212,14 @@ export function createRealm(stage) {
   motes.frustumCulled=false;
   stage.add(motes);
   const drift=Array.from({length:motes.count},()=>({x:rng()*156-78,y:rng()*90,z:rng()*126-87,s:rng()*1.3+.23}));
-  return function update(time,camera,clear,titans,index=1) {
+  let rage=0;
+  return function update(time,camera,clear,titans,index=1,dt=1) {
     dome.position.copy(camera.position);
     dome.material.uniforms.time.value=time;
     dome.material.uniforms.clearSky.value=clear;
     dome.material.uniforms.realm.value=index;
+    rage+=((titans[index].rage && titans[index].hp?1:0)-rage)*(1-Math.exp(-2.4*dt));
+    dome.material.uniforms.rage.value=rage;
     worlds.forEach(({root,plinth},i)=>{
       root.visible=i===index;
       plinth.position.y=6-titans[i].fall**3*12;

@@ -1034,5 +1034,5 @@ requestAnimationFrame((now) => {
 });
 
 if (import.meta.env.DEV) {
-  window.__island = { vehicle, follow, cycles, terrain, shared, start, input, travel, camera, areas, get race() { return race; }, enterRace, render: () => renderer.render(scene, camera) };
+  window.__island = { storm, vehicle, follow, cycles, terrain, shared, start, input, travel, camera, areas, get race() { return race; }, enterRace, render: () => renderer.render(scene, camera) };
 }
