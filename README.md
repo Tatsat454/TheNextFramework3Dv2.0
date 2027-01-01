@@ -181,7 +181,7 @@ The cloud takes Zeus through three dimensions. Fight Atlas in the Gilded Heights
 - A defeat restarts the same Titan, not the whole run. The clock keeps going, and Olympus lends you an extra heart and stronger bolts.
 - The result screen ranks the run from C to S. Defeating Cinder crowns Pip, who then follows the UFO on the island. The fastest victory and companion unlock are saved on this device when storage is available.
 
-**P** pauses or resumes, **R** retries after a result and **Esc** returns to the UFO. The fight has its own music, voices and effects, made with [Higgsfield](https://higgsfield.ai). They download only once you enter, and the island's music pauses until you leave. If the island is muted the fight starts muted too, with its own sound button. The `?godstorm=fight` link starts with sound on after your first press.
+**P** pauses or resumes, **R** retries after a result and **Esc** returns to the UFO. The fight has its own music, voices, effects and result pictures, made with [Higgsfield](https://higgsfield.ai). They download only once you enter, and the island's music pauses until you leave. If the island is muted the fight starts muted too, with its own sound button. The `?godstorm=fight` link starts with sound on after your first press.
 
 Attacks and their timing are data in `src/world/godstorm/patterns.js`, and the rules are in `battle.js`. Run `node --test tests/godstorm.test.mjs` to check that every attack can be dodged and that simulated beginners and experts both finish.
 

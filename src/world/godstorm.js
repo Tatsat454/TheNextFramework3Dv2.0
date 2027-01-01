@@ -3,7 +3,7 @@ import { shared } from "./shading.js";
 import { carvedMaterial, makeZeus, makeTitan, cloudGate } from "./godstorm/sculpt.js";
 import { LINES, stormAudio } from "./godstorm/audio.js";
 import { lightning, stormEffects } from "./godstorm/effects.js";
-import { GATE, CROSSING, DASH_WAIT, HEARTS, REST, ROAR, SMITE, createBattle, inCloud, rank } from "./godstorm/battle.js";
+import { AID, GATE, CROSSING, DASH_WAIT, HEARTS, REST, ROAR, SMITE, createBattle, inCloud, rank } from "./godstorm/battle.js";
 import { createDirector, performancePose, pickThrow } from "./godstorm/director.js";
 import { createRealm, realmHeight } from "./godstorm/realm.js";
 import { createHazards } from "./godstorm/hazards.js";
@@ -100,6 +100,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
   const spot=v(),hand=v(),start=v(),end=v(),core=v();
   const director=createDirector(camera,realmHeight);
   const motion={},cursor={x:0,y:0};
+  const art={};
   const clouds=body.clone();
   stage.add(clouds);
   // Presses made a moment too early wait here instead of being lost.
@@ -148,6 +149,12 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
 
   const battle=createBattle(realmHeight,(event,target,damage,point,hitCore)=>{
     audio.cue(event,target?.kind||target?.name,damage);
+    if(event==="warn") {
+      // Have the result pictures ready before they can be needed.
+      const scenes=[target.from.name.toLowerCase()];
+      if(battle.round===2) scenes.push("victory");
+      for(const scene of scenes) art[scene]??=Object.assign(new Image(),{src:`/storm/${scene}.webp`});
+    }
     if(event==="arrive") {
       resetInputs();
       fx.reset();
@@ -470,7 +477,7 @@ export function createGodstorm({world,sky,camera,vehicle,follow,cycles,music,mob
         ["Perfect dodges",battle.perfects],["Boulders returned",battle.reflects],["Longest combo",battle.best]]);
     }
     put(ui.score,paused?"Fly with WASD or the arrows and hold click to throw. Dash with E, Shift or right click: it passes through anything. Dive with F when the core is open. Stormcall is Q.":
-      won?"Crowned Pip now flies beside your UFO.":lost?"Olympus lends you another heart and stronger bolts. You keep your place.":"");
+      won?"Crowned Pip now flies beside your UFO.":lost?(battle.aid<AID?"Olympus lends you another heart and stronger bolts.":"Olympus is still with you.")+" You keep your place.":"");
     put(ui.retry,paused?"Resume":won?"Play again":`Face ${t.name} again`);
   }
 

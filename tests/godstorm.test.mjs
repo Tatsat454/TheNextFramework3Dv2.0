@@ -517,13 +517,17 @@ test("inside the fight, the island's music steps aside and comes back",()=>{
   assert.equal(quiet.audible,false);
 });
 
-test("every recording the fight asks for is in the build",async()=>{
+test("every recording and picture the fight asks for is in the build",async()=>{
   const {access,readFile}=await import("node:fs/promises");
   const names=["atlas","rime","cinder","roar-atlas","roar-rime","roar-cinder"];
   for(const [name,lines] of Object.entries(LINES)) for(const key of Object.keys(lines)) names.push(`say-${name.toLowerCase()}-${key}`);
   const source=await readFile(new URL("../src/world/godstorm/audio.js",import.meta.url),"utf8");
   names.push(...JSON.parse(source.match(/const EFFECTS=(\[.*?\])/)[1]));
   for(const name of names) await access(new URL(`../public/storm/${name}.mp3`,import.meta.url));
+  const style=await readFile(new URL("../src/world/godstorm/storm.css",import.meta.url),"utf8");
+  const pictures=[...style.matchAll(/url\("(\/storm\/[^"]+)"\)/g)].map(m=>m[1]);
+  assert.equal(pictures.length,4);
+  for(const picture of pictures) await access(new URL("../public"+picture,import.meta.url));
 });
 
 test("bolts overlap in the air, each holding its line and orientation",()=>{

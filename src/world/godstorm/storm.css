@@ -148,7 +148,7 @@
 #godstorm.gs-reveal { box-shadow:inset 0 4.4vh #070614,inset 0 -4.4vh #070614; }
 #godstorm.gs-finale .gs-intro :is(small,h2,p) { display:none; }
 #godstorm:is(.gs-reveal,.gs-finished,.gs-collapse) :is(header,footer,.gs-warning,.gs-combo) { display:none; }
-.gs-finished .gs-line { z-index:4; bottom:4vh; }
+.gs-finished .gs-line { z-index:4; top:max(3vh,env(safe-area-inset-top)); bottom:auto; }
 @media(prefers-reduced-motion:no-preference) {
   .gs-reveal::after { content:""; position:absolute; inset:0; pointer-events:none; background:#f5deff; opacity:0; animation:storm-burst .56s ease-out; }
   @keyframes storm-burst { from { opacity:.84; } to { opacity:0; } }
@@ -164,6 +164,8 @@
 .gs-curtain[data-scene="atlas"] { background-image:linear-gradient(#07071e33,#07071ea6),url("/storm/atlas.webp"); }
 .gs-curtain[data-scene="rime"] { background-image:linear-gradient(#07071e33,#07071ea6),url("/storm/rime.webp"); }
 .gs-curtain[data-scene="cinder"] { background-image:linear-gradient(#07071e33,#07071ea6),url("/storm/cinder.webp"); }
+/* Keep the panel off a victorious Titan's face. */
+.gs-curtain:is([data-scene="atlas"],[data-scene="rime"],[data-scene="cinder"]) { align-items:end; padding-bottom:max(3vh,env(safe-area-inset-bottom)); }
 .gs-curtain section { width:min(510px,91vw); padding:28px 20px; border:var(--edge); border-radius:20px; background:#141231e8; box-shadow:0 14px 62px #050217a8; }
 #godstorm .gs-curtain h2 { font-size:clamp(27px,4vw,42px); letter-spacing:0; }
 .gs-curtain p { margin:12px auto 20px; max-width:380px; }
