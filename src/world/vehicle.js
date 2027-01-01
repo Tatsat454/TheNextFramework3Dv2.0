@@ -11,7 +11,7 @@ const CAR_RADIUS = 1.35;
 const GRAVITY = 34;
 const WORLD_LIMIT = WORLD_SIZE / 2 - 3;
 
-function buildCar() {
+export function buildCar() {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);

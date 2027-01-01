@@ -5,6 +5,8 @@ import { createIslandLife } from "./world/islandLife.js";
 import { postOffice } from "./world/post/office.js";
 import { createGodstorm } from "./world/godstorm.js";
 import { GATE } from "./world/godstorm/battle.js";
+import { RACE_GATE, RACE_GROUND } from "./world/layout.js";
+import { createRaceGate } from "./world/raceway/portal.js";
 import { arcadeFov } from "./world/arcade/layout.js";
 import * as THREE from "three";
 import { mulberry32 } from "./world/noise.js";
@@ -74,6 +76,10 @@ const lettersOrigin = { x: features.spawn.x, z: features.spawn.z - 7 };
 const colliders = [];
 const avoid = [
   { x: features.spawn.x, z: features.spawn.z, radius: 19 },
+  { ...RACE_GROUND, radius: RACE_GROUND.radius + 10 },
+  { x: RACE_GATE.x + 20, z: RACE_GATE.z + 4, radius: 14 },
+  // The last stretch of the field road stays open, so the arena is seen from afar.
+  ...features.roads.fields.filter((p) => p.x > 172).map(({ x, z }) => ({ x, z, radius: 13 })),
   { x: features.lighthouse.x, z: features.lighthouse.z, radius: 8 },
   { x: features.dock.x, z: features.dock.z, radius: 9 },
   ...features.areas.map((area) => ({ x: area.x, z: area.z, radius: area.radius + 9 })),
@@ -102,6 +108,9 @@ islandRoot.add(props.group);
 const areas = await createAreas({ terrain, colliders, particles, camera });
 islandRoot.add(areas.group);
 scene.add(areas.dungeonGroup);
+
+const raceGate = createRaceGate({ terrain, colliders, renderer });
+islandRoot.add(raceGate.root);
 
 const vegetation = createVegetation({ terrain, random, colliders, avoid });
 islandRoot.add(vegetation.group);
@@ -196,6 +205,7 @@ const cycleRideFromUi = () => {
 const tryInteract = () => {
   if (!started) return false;
   if (atOffice()) { enterPost(); return true; }
+  if (atRaceGate()) { enterRace(); return true; }
   if (areas.openPrompt()) return true;
   return !!areas.talk();
 };
@@ -325,16 +335,58 @@ function enterPost(){
   toastTimer=0;
   office.enter();
 }
+// Where visitors are set down: on the grid, with the camera low enough to see the whole gate.
+const ARENA_VIEW = 1.47;
+const startingLine = () => {
+  const { x, z, facing } = RACE_GATE;
+  return { x: x + Math.sin(facing) * 24, z: z + Math.cos(facing) * 24, heading: facing + Math.PI };
+};
+// The race world loads when a visitor gets near its gate, not with the island.
+let race = null, raceLoading = null;
+const loadRace = () => raceLoading ??= Promise.all([import("./world/raceway/index.js"), document.fonts?.load('italic 800 40px Kanit').catch(()=>{})])
+  .then(([{ createRaceway }]) => race = createRaceway({
+    renderer, music, clearKeys, follow,
+    onLeave() {
+      // Set the kart down on the road in front, looking back into the course.
+      const start = startingLine();
+      vehicle.teleport(start.x, start.z, start.heading);
+      follow.alignTo(start.heading);
+      follow.state.phi = follow.state.targetPhi = ARENA_VIEW;
+      follow.snap(vehicle.position);
+      raceGate.forget();
+    },
+  })).catch((error) => { raceLoading = null; throw error; });
+const atRaceGate = () => started && !areas.isInsideDungeon() && !storm.active && raceGate.near(vehicle.position);
+let raceEntering = false;
+async function enterRace(challenge) {
+  if (raceEntering || race?.active) return;
+  raceEntering = true;
+  setMenuOpen(false);
+  mobile.hide();
+  clearKeys();
+  const flash = document.createElement("div");
+  flash.className = "race-flash";
+  document.body.append(flash);
+  setTimeout(() => flash.remove(), 800);
+  try {
+    await Promise.all([loadRace(), new Promise((done) => setTimeout(done, 280))]);
+    race.enter({ challenge: challenge ?? race.readChallenge(location.hash) });
+  } catch {
+    hud.dialogueLine.textContent = "The race didn't load. Drive through again to retry.";
+  } finally {
+    raceEntering = false;
+  }
+}
 const storm = createGodstorm({
   world:islandRoot, terrain, sky, camera, vehicle, follow, cycles, music, mobile, clearKeys,
 });
 const flightInput = createFlightInput(canvas,
   () => started && !storm.active && isUfoRide() && !hud.menu.classList.contains("is-open"),
   () => setMenuOpen(true));
-const minimap = createMinimap({ canvas: document.querySelector("#minimap"), terrain, areas: areas.areas });
+const minimap = createMinimap({ canvas: document.querySelector("#minimap"), terrain, areas: [...areas.areas, RACE_GATE] });
 const chart=createChart({
   features,props,areas,grass,sky,scene,renderer,vehicle,clearKeys,follow,
-  canOpen:()=>started && !areas.isInsideDungeon() && !office.active && !storm.active && !hud.menu.classList.contains("is-open"),
+  canOpen:()=>started && !race?.active && !raceEntering && !areas.isInsideDungeon() && !office.active && !storm.active && !hud.menu.classList.contains("is-open"),
   jump:i=>travel(i)
 });
 let currentArea = null;
@@ -345,11 +397,20 @@ const spawnPoint = { x: features.spawn.x, z: features.spawn.z + 5, heading: Math
 const travel = (index) => {
   areas.exitHall?.();
   const area = areas.areas[index];
+  raceGate.forget();
   const target = area
     ? { x: area.x - area.direction.x * (area.radius - 3), z: area.z - area.direction.z * (area.radius - 3), heading: Math.atan2(area.direction.x, area.direction.z) }
+    : index === 4
+    ? startingLine()
     : spawnPoint;
   vehicle.teleport(target.x, target.z, target.heading);
   follow.alignTo(target.heading);
+  if (index === 4) {
+    follow.state.phi = follow.state.targetPhi = ARENA_VIEW;
+    // The opening reveal takes a moment to reach the far headland. Do not arrive ahead of it.
+    if (revealTime >= 0) revealTime = 3.4;
+  }
+  else if (follow.state.targetPhi === ARENA_VIEW) follow.state.phi = follow.state.targetPhi = 1.25;
   follow.snap(vehicle.position);
   follow.shake(0.4);
 };
@@ -407,7 +468,7 @@ window.addEventListener("keydown", (event) => {
     cycleRideFromUi();
   }
   if (event.code === "KeyL" && !areas.isInsideDungeon()) vehicle.toggleLights();
-  const digit = /^Digit([0-4])$/.exec(event.code);
+  const digit = /^Digit([0-5])$/.exec(event.code);
   if (digit) travel(Number(digit[1]) - 1);
 });
 window.addEventListener("keyup", (event) => {
@@ -567,6 +628,7 @@ hud.toast.addEventListener("click", () => {
 });
 hud.dialogue.addEventListener("click", () => {
   if (atOffice()) enterPost();
+  else if (atRaceGate()) enterRace();
   else areas.talk();
 });
 const setExitChipVisible = (visible) => {
@@ -705,6 +767,11 @@ function tick(now) {
     requestAnimationFrame(tick);
     return;
   }
+  if (race?.active) {
+    race.render(dt);
+    requestAnimationFrame(tick);
+    return;
+  }
   if (storm.active) {
     storm.update(dt);
     renderer.render(scene,camera);
@@ -758,14 +825,14 @@ function tick(now) {
     life.update(elapsed);
     props.update(dt, elapsed, shared.uNight.value);
   }
-  const area = areas.update(dt, elapsed, vehicle.position);
+  const area = areas.update(dt, elapsed, vehicle.position) ?? (raceGate.inside(vehicle.position) ? RACE_GATE : null);
   const transition = started ? areas.takeTeleport?.() : null;
   if (transition) {
     runDungeonTransition(transition);
   }
   const opened = started ? areas.takeOpened() : null;
   const prompt = started ? areas.socialState() : null;
-  const talk = atOffice() ? {name:postArea.name, prompt:true, hint:mobile.enabled?"Tap to enter":"E  ·  Enter post office"} : started ? areas.talkState() : null;
+  const talk = atOffice() ? {name:postArea.name, prompt:true, hint:mobile.enabled?"Tap to enter":"E  ·  Enter post office"} : atRaceGate() ? {name:RACE_GATE.name, prompt:true, hint:mobile.enabled?"Drive through to race":"Drive through to race, or press E"} : started ? areas.talkState() : null;
   hud.dialogue.classList.toggle("post-door", atOffice());
   if (talk) {
     hud.dialogueName.textContent = talk.name;
@@ -888,6 +955,10 @@ function tick(now) {
     minimap.draw(vehicle.position, vehicle.heading, 0, currentArea);
   }
 
+  if (started && !inDungeon && !raceEntering) {
+    if (raceGate.distance(vehicle.position) < 95) loadRace().catch(() => {});
+    if (raceGate.crossed(vehicle.position)) enterRace();
+  }
   hud.hud.classList.toggle("airborne", started && isUfoRide());
   storm.updateGate(elapsed, started && !inDungeon && isUfoRide() && !hud.menu?.classList.contains("is-open"));
   if (storm.active) {
@@ -895,6 +966,7 @@ function tick(now) {
     toastTimer=0;
     revealTime=-1;
   }
+  if (!inDungeon && !storm.active) raceGate.update(dt, camera, race);
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }
@@ -914,6 +986,13 @@ if (document.documentElement.classList.contains("lumen-entry")) {
   shared.uRevealRadius.value=600;
   revealTime=-1;
   enterPost();
+} else if (document.documentElement.classList.contains("race-entry")) {
+  start({silent:true});
+  travel(4);
+  follow.state.intro=0;
+  shared.uRevealRadius.value=600;
+  revealTime=-1;
+  enterRace();
 } else if (document.documentElement.classList.contains("storm-entry")) {
   // Shareable approach. The normal route still requires finding and entering the cloud.
   start({silent:true});
@@ -955,5 +1034,5 @@ requestAnimationFrame((now) => {
 });
 
 if (import.meta.env.DEV) {
-  window.__island = { vehicle, follow, cycles, terrain, shared, start, input, travel, camera, areas, render: () => renderer.render(scene, camera) };
+  window.__island = { vehicle, follow, cycles, terrain, shared, start, input, travel, camera, areas, get race() { return race; }, enterRace, render: () => renderer.render(scene, camera) };
 }

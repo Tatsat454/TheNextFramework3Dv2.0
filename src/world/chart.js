@@ -1,5 +1,6 @@
 import * as T from "three";
 import {shared} from "./shading.js";
+import { RACE_GATE } from "./layout.js";
 import "./chart.css";
 
 // A second camera looks at the actual island. No second copy of terrain or models.
@@ -19,7 +20,8 @@ export function createChart({features,props,areas,grass,sky,scene,renderer,vehic
   document.body.append(root);
   const toggle=document.querySelector("#minimap");
   toggle.title="Open island map (M)";
-  const labels=features.areas.map((area,i)=>{
+  const places=[...features.areas,RACE_GATE];
+  const labels=places.map((area,i)=>{
     const button=document.createElement("button");
     button.className="lumen-pin";
     button.dataset.area=area.id;
@@ -73,7 +75,7 @@ export function createChart({features,props,areas,grass,sky,scene,renderer,vehic
     e.stopImmediatePropagation();
     if(e.repeat)return;
     if(e.code==="Escape"||e.code==="KeyM")close();
-    if(/^Digit[0-4]$/.test(e.code))close(Number(e.code.at(-1))-1);
+    if(/^Digit[0-5]$/.test(e.code))close(Number(e.code.at(-1))-1);
   },true);
   function position(node,x,y,z){
     point.set(x,y,z).project(map);
@@ -88,7 +90,7 @@ export function createChart({features,props,areas,grass,sky,scene,renderer,vehic
     map.position.set(0,706,513);map.lookAt(0,0,-18);
     map.updateProjectionMatrix();map.updateMatrixWorld();
     labels.forEach((l,i)=>{
-      const a=features.areas[i];position(l,a.x,a.y+9,a.z);
+      const a=places[i];position(l,a.x,a.y+9,a.z);
     });
     captions.forEach((node,i)=>position(node,regions[i][0],0,regions[i][1]));
     position(dot,vehicle.position.x,vehicle.position.y,vehicle.position.z);

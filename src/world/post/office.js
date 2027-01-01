@@ -1,6 +1,6 @@
 import "./style.css";
 import * as T from "three";
-import { stations, walk } from "../socials.js";
+import { stations, walk, turn } from "../socials.js";
 import { hall } from "./hall.js";
 import { postUI } from "./cards.js";
 
@@ -120,8 +120,7 @@ export function postOffice({clearKeys,follow}){
       const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
       if(Math.hypot(dx,dy)>5) drag.moved=true;
       if(drag.moved){
-        yaw=drag.yaw+dx*.005;
-        pitch=T.MathUtils.clamp(drag.pitch+dy*.004,-1.12,1.32);
+        ({yaw,pitch}=turn(drag,dx,dy));
         hover=-1;
       }
     }else if(!drag){

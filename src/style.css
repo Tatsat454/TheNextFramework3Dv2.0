@@ -1240,3 +1240,10 @@ kbd {
   .observatory #toast { top: 68px; width: min(420px, calc(100vw - 230px)); padding: 10px 14px; }
   .observatory .toast-tagline { font-size: 12px; }
 }
+
+/* Stormbreak Speedway: rules needed before the race itself has loaded */
+.race-entry #intro, body.racing :is(#hud, .mobile-controls, .dialogue, .toast) { display: none !important; }
+.race-flash{position:fixed;inset:0;z-index:60;pointer-events:none;background:radial-gradient(circle,#fff,#8ff0ff 22%,#7a3df0 48%,#1a0c40 74%);animation:race-flash .75s ease-out both}
+@keyframes race-flash{0%{opacity:0;clip-path:circle(6%)}38%{opacity:1;clip-path:circle(75%)}60%{opacity:1;clip-path:circle(75%)}100%{opacity:0;clip-path:circle(75%)}}
+
+@media (prefers-reduced-motion: reduce) { .race-flash { display: none; } }

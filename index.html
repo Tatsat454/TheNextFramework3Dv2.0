@@ -9,11 +9,12 @@
       else if (new URLSearchParams(location.search).has("postoffice")) document.documentElement.classList.add("post-entry");
       else if (new URLSearchParams(location.search).has("temple")) document.documentElement.classList.add("temple-entry");
       else if (new URLSearchParams(location.search).has("arcade")) document.documentElement.classList.add("arcade-entry");
+      else if (new URLSearchParams(location.search).has("race")) document.documentElement.classList.add("race-entry");
       else if (new URLSearchParams(location.search).has("godstorm")) document.documentElement.classList.add("storm-entry");
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,500;0,600;0,700;1,700;1,800&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -106,6 +107,7 @@
                 <li><span><kbd>Esc</kbd></span><em>Leave a sanctuary or arcade and return to the island.</em></li>
                 <li><span>Temple</span><em>Drag to look around. Press E near the orrery to align the planets. Visit all five projects to end the eclipse.</em></li>
                 <li><span>Market Row</span><em>Click a cabinet or press E to choose a game. Esc closes the cabinet first.</em></li>
+                <li><span>Stormbreak Speedway</span><em>Follow the field road to the north-eastern headland and drive through the storm gate.</em></li>
                 <li><span>Toasts</span><em>Click story / link boxes when they light up to open projects.</em></li>
                 <li><span>Vehicles</span><em>Press V outdoors to hop Kart → UFO (double-tap the stick on mobile).</em></li>
                 <li><span>UFO</span><em>Fly with WASD, rise with Space and descend with Shift. Release to hover. Drag to look. Click or press Esc for the menu.</em></li>

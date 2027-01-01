@@ -18,9 +18,11 @@
 .lumen-chart button:hover,.lumen-chart button:focus-visible{color:#122e42;background:#ffca6c}
 .lumen-region{font:italic bold clamp(14px,1.32vw,21px) Georgia,serif;text-shadow:0 1px 4px #152e33,0 0 12px #001a2c;pointer-events:none}
 .lumen-here{width:13px;height:13px;border-radius:50%;background:#ff5541;border:2px solid white;box-shadow:0 0 0 5px #fa603768;pointer-events:none}
+.lumen-chart .lumen-pin[data-area="raceway"]{transform:translate(-50%,-225%)}
 @media(max-width:800px),(max-height:560px){
  .lumen-region{display:none}.lumen-chart .lumen-pin{font-size:12px;gap:3px;padding:3px 6px 3px 3px;transform:translate(-50%,-112%)}
  .lumen-pin b{width:18px;height:18px;font-size:11px}
+ .lumen-chart .lumen-pin[data-area="raceway"]{transform:translate(-74%,-150%)}
  .lumen-chart header{left:6%}.lumen-chart footer{flex-direction:column;gap:8px;font-size:13px}
  .lumen-chart footer button{font-size:13px;padding:10px 15px}
 }

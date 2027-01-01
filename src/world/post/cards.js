@@ -87,7 +87,7 @@ export function postUI(choose,leave) {
   async function checkMail(){
     if(ready || busy) return;
     try{
-      const response=await fetch("/api/contact",{signal:AbortSignal.timeout(5000)});
+      const response=await fetch("/api/contact",{signal:AbortSignal.timeout(15000)});
       if(response.ok && (await response.json()).ready===true){
         ready=true;
         send.disabled=false;
@@ -96,7 +96,7 @@ export function postUI(choose,leave) {
         status.textContent="";
         return;
       }
-    }catch{/* Static previews have no Pages Function. */}
+    }catch{/* Only the deployed site can send. */}
     send.hidden=true;
     fallback("Direct delivery is offline. You can finish this draft in your email app.");
   }

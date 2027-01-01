@@ -4,7 +4,7 @@
 
 Built with Three.js, Vite, a lot of AI help, and too many late nights.
 
-**Live:** hosted on **Cloudflare Pages** (custom domain connected from Squarespace).  
+**Live:** hosted on **Cloudflare Workers** (custom domain connected from Squarespace).  
 **Play locally:** `npm install` → `npm run dev`
 
 <p align="center">
@@ -42,6 +42,13 @@ Built with Three.js, Vite, a lot of AI help, and too many late nights.
   <sub><b>Night drive</b> · press T to skip the time of day &nbsp;|&nbsp; <b>Temple of Tribulations</b> · at dawn</sub>
 </p>
 
+<p align="center">
+  <img src="screenshots/race-start.jpg" width="49%" alt="Twelve karts on the starting grid at Skyport Station at sunset" />
+  <img src="screenshots/race-storm.jpg" width="49%" alt="Racing over Lightning Bridge in a thunderstorm on the final lap" />
+  <br />
+  <sub><b>Stormbreak Speedway</b> · twelve karts, three laps &nbsp;|&nbsp; <b>Lightning Bridge</b> · on the final lap</sub>
+</p>
+
 ---
 
 ## What's in the world
@@ -51,7 +58,7 @@ Built with Three.js, Vite, a lot of AI help, and too many late nights.
 The island spans a 700 × 700 world. Open the live atlas with **M**, tap the minimap or start at `/?lumen`. Choose a landmark to travel there. **M** or **Esc** closes the atlas in place.
 
 - The central village surrounds the Celestial Post Office. The mountain pass climbs to the Temple in the northwest, with a branch to the western falls.
-- Cross the river to reach the Northern Fields and Lotus Garden. Follow the southern road to Market Row, the harbour and the lighthouse.
+- Cross the river to reach the Northern Fields and Lotus Garden. The field road ends at the race arena on the north-eastern headland. Follow the southern road to Market Row, the harbour and the lighthouse.
 - The atlas and driving surface share the same terrain. Edit shoreline loops, graded road knots and destinations in `src/world/layout.js`. North is negative Z. Run `node --test tests/lumen.test.mjs` to check the approaches.
 - Giant knockable letters that spell **FRAMEWORK** near spawn
 - Colored landmarks on the minimap so you always know where you are
@@ -64,6 +71,7 @@ The island spans a 700 × 700 world. Open the live atlas with **M**, tap the min
 | `2` | **Temple of Tribulations** | Enter the Research Sanctuary. Walk the hall and open project statues. |
 | `3` | **Market Row** | Enter the retro arcade. Play cabinets, chase high scores. |
 | `4` | **Lotus Garden** | Scenic lagoon, bridge, and lanterns — pure vibes. |
+| `5` | **Stormbreak Speedway** | Drive through the storm gate on the north-eastern headland to race above the clouds. |
 | `0` | **Home** | Warp back to spawn. |
 
 ### Vehicles (`V` to cycle)
@@ -104,6 +112,47 @@ Press **3** on the island and **E** at the entrance, or append `?arcade` to the 
 Walk with **WASD**, drag to look around, and click or tap a cabinet. **E** plays the nearest game or opens the game list from the aisle. Use the arrow keys and Enter in the list. Space starts or retries a game. Touch controls appear on small screens. Esc closes the current game or list. Press Esc again to return to the island, or walk to the exit doors and press E.
 
 Personal bests are saved in the browser and appear on the rear wall, in the list and on each machine. The interior uses procedural Three.js geometry, live game previews and a low-resolution floor reflection. The island pavilion still uses the existing GLB.
+
+### Stormbreak Speedway
+
+Press **5** on the island and drive through the gate, or append `?race` to the site URL to start there. You race eleven rivals over three laps. The storm gets worse each lap, and on the last one parts of the road fall away.
+
+- Drive with **W**, **A**, **S** and **D** or the arrow keys. The kart moves off by itself until you first press **W**.
+- Hold **Space** through a bend to drift. Let go for a boost: the longer the drift, the bigger it is. Tap **Space** in the air for a trick.
+- Crystals fill the boost bar. Hold **E** or **Shift** to spend it. **Esc** pauses, and **R** restarts from there.
+- On touch, steer with your left thumb and use the Drift and Boost buttons.
+- Your best run on this device races you as a ghost. **Copy challenge link** puts your run in the URL, so whoever opens it races your ghost with no server involved.
+
+The course is described in [docs/stormbreak-speedway.md](docs/stormbreak-speedway.md). Run `node --test tests/raceway.test.mjs` to check that every lap can be finished.
+
+#### Leaderboard
+
+Finish a race, type a name and press **Post time**. Everyone gets one row, with their best time. The menu and the results show the fastest races and your own place, and so does the board beside the gate on the island. Names and times are public. There are no accounts, so two people can use the same name.
+
+- **Times are worked out on the server.** The browser sends the recorded driving, and the server drives the race again to time it. A made-up time can't be posted. A program that plays well can't be told from a person.
+- **What is stored:** the name, the time, the recorded driving and when it was posted. Your row belongs to a random id kept in your browser, and only a fingerprint of that id is stored. Clear the browser's data and you start a new row.
+- **Refused:** rude names, someone else's exact race, and more than six posts a minute from one address or sixty from everybody.
+- **A new course starts a new board,** because the board is named after `COURSE` in `track.js`.
+
+It runs on Cloudflare as a [Durable Object](https://developers.cloudflare.com/durable-objects/), set up by `wrangler.jsonc`, with nothing to create by hand. Merging to `main` puts it live. Every other branch gets a test site with its own empty board. If the board can't be reached, the race still works and shows the best time on your device.
+
+**To remove an entry,** open **Durable Objects** in the Cloudflare dashboard and pick the namespace ending in `RaceBoard` (the one with a branch name in it is that branch's test board). Select **Data Studio**, enter the name `stormbreak-3`, and run one of these:
+
+```sql
+-- Take it off, but let them post again
+DELETE FROM racers WHERE name = 'Some name';
+
+-- Take it off and stop that browser from posting again
+UPDATE racers SET hidden = 1 WHERE name = 'Some name';
+```
+
+Two people can share a name, so look first with `SELECT player, name, time FROM racers WHERE name = 'Some name'` and use `player` if there is more than one.
+
+`npm run dev` keeps a local board in `node_modules/.race-board.sqlite`. Run `node --test tests/board.test.mjs` to check the rules.
+
+#### Adding online races later
+
+Every opponent is the same kart object, advanced by one input per tick. A live opponent would get those inputs over a WebSocket through another Durable Object, instead of from `pilot()`. Online play is not built yet.
 
 ### Godstorm
 
@@ -146,16 +195,16 @@ Use checkpoint **1**, then **E**, or open `/?postoffice`. Walk with **WASD** or 
 - [The Next Framework (blog)](https://thenextframework.blog/)
 - [Email](mailto:tat.upadhyay@gmail.com)
 
-#### Direct delivery on Cloudflare Pages
+#### Direct delivery
 
-The repository includes a Pages Function at `functions/api/contact.js`. Deploy the repository with Pages Functions enabled and the existing Vite build command. Vite alone previews the email-app and copy options.
+The site's Worker sends the postcards with [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (`worker/contact.js`). It needs no key, and sending to your own verified address is free. Until it is set up, the form offers the visitor's email app and a copy button instead.
 
-1. In [Resend](https://resend.com/docs/api-reference/emails/send-email), verify a sending domain and create a sending-only API key.
-2. Under [Pages variables and secrets](https://developers.cloudflare.com/pages/functions/bindings/#secrets), add `RESEND_API_KEY` as a secret and `CONTACT_FROM` as a verified sender address. Keep them server-side. Never use a VITE_ prefix or commit credentials.
-3. Before public launch, set a Cloudflare rate limit for POST requests to `/api/contact` on the portfolio domain to reduce spam. Keep previews unconfigured unless testing delivery.
-4. Redeploy. A GET to `/api/contact` should return `{"ready":true}` when both settings are present. This confirms configuration only. Confirm delivery with a real submission before relying on the inbox.
+1. In the Cloudflare dashboard, open **Compute > Email Service > Email Routing**, add the portfolio address as a [destination address](https://developers.cloudflare.com/email-service/configuration/destination-addresses/), and press the link in the email Cloudflare sends to it.
+2. In **Compute > Email Service > Email Sending**, select **Onboard Domain** and choose a [subdomain](https://developers.cloudflare.com/email-service/configuration/subdomains/) such as `post.` in front of the site's domain. Cloudflare adds the DNS records it needs there and leaves the main domain's own mail alone.
+3. In `wrangler.jsonc`, set `CONTACT_FROM` to an address on that subdomain, such as `sam@` in front of it. The one under `previews` is for test sites, the other for the live site. Push.
+4. A GET to `/api/contact` now returns `{"ready":true}`. This confirms the settings only, so send yourself a real postcard too.
 
-Mail goes only to the portfolio address. The visitor’s email is the reply address. If sending fails, the draft stays on screen and can be copied or opened in a mail app. Run `node --test tests/*.test.mjs` for offline tests.
+Mail goes only to the portfolio address. The visitor's email is the reply address. One visitor can send about three postcards a minute, and everybody together about ten. If sending fails, the draft stays on screen and can be copied or opened in a mail app. Run `node --test tests/*.test.mjs` for offline tests.
 
 ---
 
@@ -170,7 +219,7 @@ Mail goes only to the portfolio address. The visitor’s email is the reply addr
 | `T` / Day chip | Skip day / night phase |
 | `E` / Click | Talk, enter halls, open links |
 | `Esc` | Close menu / leave hall / leave cabinet |
-| `1`–`4` / `0` | Travel to areas / home |
+| `1`–`5` / `0` | Travel to areas / home |
 
 ### Land (Kart)
 | Input | Action |
@@ -250,7 +299,7 @@ Upgrade older assets, tighten collisions, and keep the island feeling handmade.
 - **Three.js** + Vite
 - Vanilla ES modules (`src/main.js`, `src/world/*`)
 - GLB / FBX props under `public/`
-- Deploy: **Cloudflare Pages** (`npm run build` → `dist`)
+- Deploy: **Cloudflare Workers** (`npm run build` → `dist`)
 - Playlist files live in `public/music/`
 
 ```bash
